@@ -89,12 +89,14 @@ window.HOLIDAY_DATA = {
       //   bp = 금리: 등락을 bp(0.01%p)로 표시
       "@VIX":   { n:"VIX",          s:"VIX",   sub:"CBOE 변동성 지수",        ex:"미국 CBOE", src:"mac", em:"167.VIX",   dg:2 },
       "@US10Y": { n:"미국채 10년물", s:"미국채 10년", sub:"미국 국채 10년물 금리 %", ex:"미국 국채", src:"mac", em:"171.US10Y", dg:3, bp:true },
-      // 지수 선물 (24시간 무기한 선물 가격): hl = 하이퍼리퀴드 trade.xyz, gate = 게이트
-      "@KR200": { n:"코스피200", sub:"KR200 · 선물", src:"hl",   id:"xyz:KR200",  dg:2, alias:"코스피 kospi kospi200 ks200" },
-      "@US30":  { n:"다우",      sub:"US30 · 선물",  src:"gate", id:"US30_USDT",  dg:0, alias:"다우존스 dow dji ym us30" },
-      "@NDX":   { n:"나스닥100", sub:"XYZ100 · 선물", src:"hl",  id:"xyz:XYZ100", dg:1, alias:"나스닥 nasdaq ndx nq nas100" },
-      "@SPX":   { n:"S&P500",    sub:"SP500 · 선물", src:"hl",   id:"xyz:SP500",  dg:2, alias:"에스앤피 sp500 spx es us500" },
-      "@N225":  { n:"니케이225", sub:"JP225 · 선물", src:"hl",   id:"xyz:JP225",  dg:0, alias:"니케이 닛케이 nikkei n225 jp225" }
+      // 지수 선물 (24시간 무기한 선물 가격): hl = 하이퍼리퀴드 trade.xyz, gate = 게이트, bitget = 비트겟
+      //   alt = 대체 출처 (앞 출처가 막히면 순서대로). "*k" = 원/달러를 곱함, "*j" = 엔/달러를 곱함 (게이트는 아시아 지수를 달러로 환산해서 줌)
+      //   같은 상품인지 2026-11-29 같은 시각 값으로 확인: 코스피200 HL 766.39 · 비트겟 766.62 · 게이트 0.5712(×원/달러) / 나스닥100 26,708 · 26,738
+      "@KR200": { n:"코스피200", sub:"KR200 · 선물", src:"hl",   id:"xyz:KR200",  dg:2, alt:["bitget:KR200USDT","gate:KR200_USDT*k"], alias:"코스피 kospi kospi200 ks200" },
+      "@US30":  { n:"다우",      sub:"US30 · 선물",  src:"gate", id:"US30_USDT",  dg:0, alt:[], alias:"다우존스 dow dji ym us30" },
+      "@NDX":   { n:"나스닥100", sub:"XYZ100 · 선물", src:"hl",  id:"xyz:XYZ100", dg:1, alt:["gate:NAS100_USDT"], alias:"나스닥 nasdaq ndx nq nas100" },
+      "@SPX":   { n:"S&P500",    sub:"SP500 · 선물", src:"hl",   id:"xyz:SP500",  dg:2, alt:["bitget:SP500USDT","gate:SPX500_USDT"], alias:"에스앤피 sp500 spx es us500" },
+      "@N225":  { n:"니케이225", sub:"JP225 · 선물", src:"hl",   id:"xyz:JP225",  dg:0, alt:["bitget:JP225USDT","gate:JPN225_USDT*j"], alias:"니케이 닛케이 nikkei n225 jp225" }
     },
     // 시세 목록 맨 위(증시 지수 위) 한 줄 — 순서대로
     macro: ["@VIX","@US10Y"],
@@ -131,6 +133,16 @@ window.HOLIDAY_DATA = {
       CH: { name:"스위스",     tz:"Europe/Zurich",     open:"09:00", close:"17:30" },
       CA: { name:"캐나다",     tz:"America/Toronto",   open:"09:30", close:"16:00" },
       BR: { name:"브라질",     tz:"America/Sao_Paulo", open:"10:00", close:"17:00", usStdClose:"18:00" }
+    },
+    // 출처 갈아타기 — 종목(바이낸스 기호)마다 출처 후보 순서. 앞 출처가 막히면 다음 후보 (index.html '출처 갈아타기')
+    //   원격 스위치: 깃허브의 sources.json ("off": 끌 출처, "use": 종목별 지정) — 앱 업데이트 없이 모든 사용자 앱이 바뀜
+    //   목록 = 그 거래소에 같은 이름이 있고 값이 바이낸스와 1.5퍼센트 안으로 같은 것 (2026-11-29 각 거래소 공개 API 로 비교)
+    route: {
+      order: ["binance", "hl", "bitget", "gate"],
+      hlAlias: { SAMSUNG:"SMSN", SKHYNIX:"SKHX", XAU:"GOLD", XAG:"SILVER", XPT:"PLATINUM", XPD:"PALLADIUM", BZ:"BRENTOIL" },   // 하이퍼리퀴드(xyz) 이름이 다른 것
+      hl: "TSLA,INTC,HOOD,MSTR,AMZN,CRCL,COIN,PLTR,COPPER,EWY,EWJ,META,NVDA,GOOGL,CL,NATGAS,AAPL,TSM,MU,SNDK,MSFT,AVGO,BABA,AMD,QCOM,USAR,LITE,ORCL,SOXL,MRVL,CRWV,DRAM,RKLB,CBRS,SPCX,NBIS,WDC,ARM,BE,LLY,NOK,EWT,HYUNDAI,DELL,IBM,NOW,IREN,BX,AMAT,CRWD,AAOI,NFLX,COST,URNM,HIMS,EBAY,ZM,DKNG,RIVN,GME,XLE,EWZ,BMNR,GLW,ASML,LRCX,KORU,TQQQ,STRC,TTWO,KSTR,BOT,SNXX,XBI,GEV,SKHY,MUU,SOXS,MINIMAX,ZHIPU,SHAZ,PANW,SMH,RDDT,NET,LYTE,CXMT,UNITREE,MRNA,OURA,TWST,ANT",
+      bitget: "XAU,XAG,TSLA,XPT,XPD,INTC,HOOD,MSTR,AMZN,CRCL,COIN,PLTR,COPPER,EWY,EWJ,META,NVDA,GOOGL,CL,BZ,NATGAS,QQQ,SPY,AAPL,TSM,MU,SNDK,MSFT,AVGO,BABA,AMD,QCOM,USAR,LITE,ORCL,DIS,UBER,CSCO,HD,SOXL,MRVL,CRWV,WMT,JPM,V,BRKB,FLNC,DRAM,RKLB,CBRS,SPCX,NBIS,WDC,ARM,BE,COHR,LLY,NVO,EWT,ASTS,SKHYNIX,SAMSUNG,HYUNDAI,DELL,IBM,NOW,CRM,IREN,ONDS,BX,HPE,AMAT,CRWD,CRDO,AAOI,IWM,AXTI,NFLX,COST,URNM,EBAY,ZM,DKNG,RIVN,GME,XLE,EWZ,BMNR,UVXY,ADBE,GLW,ASML,LRCX,KLAC,ALAB,SMCI,CIEN,KORU,SONY,MVLL,TQQQ,SQQQ,STRC,CAT,TXN,FLEX,TER,TTWO,KSTR,BSP,BOT,WEN,INTW,SNXX,XBI,BNC,FWDI,GEV,VRT,SNOW,APP,SKHY,MUU,SOXS,TZA,MINIMAX,ZHIPU,TENCENT,SHAZ,SOFI,PANW,PENG,POPMART,TMF,TBT,BITO,PYPL,GS,SMH,KO,RDDT,KUAISHOU,MEITUAN,ZHONGJI,SAMSUNGEM,HANMI,LGELECTRONICS,NAVER,GDX,NET,VST,SHOP,LYTE,CXMT,UNITREE,SKUU,SKDD,RAM,DJT,MRNA,TEM,MRK,IONQ,MARA,PDD,NVDL,TSLL,DDOG,TEAM,MDB,ZS,GTLB,GPRO,BYD,PATH,AMC,CYPH,ANET,HUT,APLD,AGPU,USDBRL,OURA,OKLO,TWST,CVNA,RUM,XOM,CRML,BWET,MP,SECZ,UNH,NKE,VKTX,MCD,AKAM,ZCSH,MSTU,SNPS,RDW,CEG,BAC,IBKR,MDT,EIDO,EQT,STM,ABBV,EWZS,SMR,OXY,AMGN,PFE,MELI,NU,FRHC,ANT,SOXX,IGV,ARTY,IBIT,CCJ,ETN,JNJ,AMDL,NIO,XIAOMI",
+      gate: "XAU,XAG,TSLA,XPT,XPD,INTC,HOOD,MSTR,AMZN,CRCL,COIN,PLTR,EWY,EWJ,PAYP,META,NVDA,GOOGL,CL,BZ,QQQ,SPY,AAPL,TSM,MU,SNDK,MSFT,AVGO,BABA,AMD,QCOM,USAR,LITE,ORCL,DIS,UBER,CSCO,HD,SOXL,MRVL,CRWV,WMT,JPM,V,BRKB,FLNC,DRAM,RKLB,CBRS,SPCX,OPENAI,NBIS,WDC,ARM,BE,COHR,QNTX,LLY,NVO,NOK,EWT,ASTS,SKHYNIX,SAMSUNG,HYUNDAI,DELL,IBM,NOW,CRM,IREN,ONDS,BX,HPE,AMAT,CRDO,AAOI,IWM,AXTI,NFLX,COST,URNM,HIMS,EBAY,ZM,DKNG,RIVN,GME,XLE,EWZ,BMNR,UVXY,ADBE,GLW,ASML,LRCX,KLAC,ALAB,SMCI,CIEN,KORU,SONY,MVLL,SQQQ,STRC,CAT,TXN,FLEX,TER,TTWO,KSTR,BSP,BOT,WEN,INTW,SNXX,XBI,GEV,VRT,SNOW,APP,SKHY,MUU,SOXS,TZA,MINIMAX,ZHIPU,TENCENT,SHAZ,SOFI,PANW,PENG,POPMART,TMF,TBT,BITO,PYPL,GS,SMH,GIGADEV,KO,RDDT,KUAISHOU,MEITUAN,CSOPSKHYNIX2L,CSOPSAMSUNG2L,ZHONGJI,SAMSUNGEM,HANMI,LGELECTRONICS,NAVER,KODEX200,GDX,NET,VST,SHOP,CXMT,UNITREE,SKUU,SKDD,RAM,DJT,MRNA,TEM,MRK,IONQ,MARA,PDD,NVDL,TSLL,DDOG,TEAM,MDB,ZS,GTLB,GPRO,BYD,PATH,CYPH,ANET,HUT,APLD,AGPU,USDBRL,MOONSHOT,OKLO,TWST,CVNA,RUM,XOM,CRML,BWET,ACN,MP,SECZ,UNH,NKE,USDEX,VKTX,MCD,AKAM,ZCSH,MSTU,SNPS,RDW,CEG,BAC,IBKR,MDT,EIDO,EQT,STM,ABBV,EWZS,SMR,OXY,AMGN,PFE,MELI,NU,FRHC,ANT,SOXX,IGV,ARTY,IBIT,CCJ,ETN,JNJ,AMDL,NIO,XIAOMI"
     },
     // 원화로 바꿔 보여줄 종목 (한국 주식). 설정에서 추가한 한국 주식은 자동으로 여기에 더해짐
     krw: ["SAMSUNG","SKHYNIX","HYUNDAI","NAVER","LGELECTRONICS","HANMI","SAMSUNGEM","KODEX200"],

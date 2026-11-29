@@ -1,6 +1,6 @@
 /* 휴장 캘린더 — 오프라인에서도 달력이 열리도록 화면 파일만 저장.
    시세·환율(바이낸스·Coinbase 등 다른 주소)은 건드리지 않음. */
-var CACHE = 'hc-2026-11-28a';
+var CACHE = 'hc-2026-11-29a';
 var SHELL = ['./', './index.html', './data.js', './manifest.webmanifest', './fonts/PretendardVariable.woff2',
              './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
@@ -15,6 +15,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (/sources\.json$/.test(url.pathname)) return;        // 출처 원격 스위치: 저장하지 않고 늘 새로
   if (/\.(woff2|png)$/.test(url.pathname)) {            // 글꼴·아이콘: 저장본 먼저
     e.respondWith(caches.match(req).then(function (hit) { return hit || fetch(req); }));
     return;

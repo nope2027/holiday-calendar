@@ -2144,7 +2144,95 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   function cashTc(I) { return I.tc || (I.src === 'tc' ? I.id : ''); }       // 텐센트 시세 코드
   function qHasHist(b) { var I = IDX[b]; return !!(I && (I.em || I.kl)); }  // 일별 차트를 받을 곳이 있는가
   function qIsMac(b) { return !!(IDX[b] && IDX[b].src === 'mac'); }         // 증시 지수 위 한 줄 (VIX·미국채 10년물)
-  function qBin(list) { return list.filter(function (b) { return b.charAt(0) !== '@'; }); }   // 바이낸스에서 받는 것만
+  /* ── 출처 갈아타기 — 상품마다 출처 후보 · 원격 스위치(sources.json) · 막히면 자동으로 다음 후보 ──
+     출처: binance 바이낸스 · hl 하이퍼리퀴드 · bitget 비트겟 · gate 게이트 (증시 지수 현물·VIX·금리 한 줄은 갈아타기 없음)
+     ① 후보: 지수 선물 = data.js indices 의 src·id 다음 alt / 종목 = route.order 순서 중 그 거래소 목록(route)에 있는 것
+     ② 원격 스위치: 깃허브 sources.json { "off": ["binance"], "use": { "@NDX": "gate:NAS100_USDT" } } — 켤 때 + 6시간마다 확인
+     ③ 자동: 출처가 2분 넘게 응답이 없으면 이번 실행에서 빼고, 종목 하나가 45초 동안 값이 없으면 그 종목만 다음 후보
+     ④ 시험: 주소 끝 ?srcoff=binance,hl — 이 화면에서만 끈 것처럼 */
+  var RT = Q.route || {}, SRC_ALL = ['binance', 'hl', 'bitget', 'gate'];
+  var SRC_NAME = { binance: '바이낸스', hl: '하이퍼리퀴드', bitget: '비트겟', gate: '게이트' };
+  var SRC_URL = 'https://nope2027.github.io/holiday-calendar/sources.json';
+  var RT_SETS = {};                                  // 출처 → { 기호: 1 } (data.js route 목록 — 값이 바이낸스와 같은 것만)
+  ['hl', 'bitget', 'gate'].forEach(function (s) { var o = RT_SETS[s] = {}; String(RT[s] || '').split(',').forEach(function (x) { x = x.trim(); if (x) o[x] = 1; }); });
+  Object.keys(RT.hlAlias || {}).forEach(function (k) { RT_SETS.hl[k] = 1; });
+  function rtParse(v) {                              // 'gate:KR200_USDT*k' → { src, id, x: 'k'(원/달러 곱함)·'j'(엔/달러)·'' }
+    var m = /^(binance|hl|bitget|gate):([A-Za-z0-9_.:-]{1,40}?)(?:\*([kj]))?$/.exec(String(v || ''));
+    return m ? { src: m[1], id: m[2], x: m[3] || '' } : null;
+  }
+  function rtClean(j) {                              // 원격 설정 검사 — 모르는 값은 버림
+    var c = { off: [], use: {} };
+    if (j && typeof j === 'object') {
+      (Array.isArray(j.off) ? j.off : []).forEach(function (v) { if (SRC_ALL.indexOf(v) >= 0 && c.off.indexOf(v) < 0) c.off.push(v); });
+      var u = j.use && typeof j.use === 'object' ? j.use : {};
+      Object.keys(u).slice(0, 300).forEach(function (k) { if (/^@?[A-Z0-9_]{1,24}$/.test(k) && rtParse(u[k])) c.use[k] = u[k]; });
+    }
+    return c;
+  }
+  var srcCfg = rtClean(store.get('srcCfg', null));  // 마지막으로 받은 원격 설정 (못 받으면 이것)
+  var srcTest = (function () { try { return (new URLSearchParams(location.search).get('srcoff') || '').split(',').filter(function (v) { return SRC_ALL.indexOf(v) >= 0; }); } catch (e) { return []; } })();
+  var srcDown = {}, srcOkT = {}, srcTryT = {}, qRunT = 0;   // 이번 실행에서 막힌 출처 · 출처별 마지막 성공·시도 시각 · 시세 시작 시각
+  var qRt = {}, qSkip = {}, qRtT = {}, qSeenT = {};         // 종목 → 고른 출처 · 건너뛴 후보 수 · 고른 시각 · 마지막 값 시각
+  function rtCands(b) {
+    var I = IDX[b], out = [], u = srcCfg.use[b];
+    if (I && (I.src === 'cash' || I.src === 'tc' || I.src === 'mac')) return [];
+    if (u) out.push(rtParse(u));
+    if (I) {
+      out.push({ src: I.src, id: I.id, x: '' });
+      (I.alt || []).forEach(function (a) { out.push(rtParse(a)); });
+    } else {
+      (RT.order || ['binance']).forEach(function (v) {
+        var id = v === 'binance' ? b : !RT_SETS[v] || !RT_SETS[v][b] ? '' : v === 'hl' ? 'xyz:' + ((RT.hlAlias || {})[b] || b) : v === 'bitget' ? b + 'USDT' : b + '_USDT';
+        if (id) out.push({ src: v, id: id, x: '' });
+      });
+    }
+    var off = srcCfg.off.concat(srcTest), seen = {};
+    return out.filter(function (c) {
+      if (!c || SRC_ALL.indexOf(c.src) < 0 || off.indexOf(c.src) >= 0) return false;
+      var k = c.src + ':' + c.id; if (seen[k]) return false; seen[k] = 1; return true;
+    });
+  }
+  function qSrc(b) {                                 // 이 종목을 지금 받는 곳 { src, id, x } — 후보가 다 떨어지면 null
+    if (b in qRt) return qRt[b];
+    var cs = rtCands(b).filter(function (c) { return !srcDown[c.src]; });
+    qRtT[b] = Date.now();
+    return (qRt[b] = cs[qSkip[b] || 0] || null);
+  }
+  function rtMul(r) { return !r || !r.x ? 1 : r.x === 'k' ? (fx && fx.k) || 0 : (fx && fx.j) || 0; }   // 0 = 환율을 아직 모름
+  function rtOk(v) { srcOkT[v] = Date.now(); }
+  function rtTry(v) { srcTryT[v] = Date.now(); }
+  function rtReset() { qRt = {}; qSkip = {}; srcDown = {}; }
+  function rtWatch() {                               // 15초마다: 막힌 출처 · 그 출처에 없는 종목 → 다음 후보
+    if (!qRunning || !qRunT) return;
+    var now = Date.now(), all = qAllBases(), moved = false;
+    SRC_ALL.forEach(function (v) {
+      if (srcDown[v] || !(srcTryT[v] > qRunT)) return;
+      var used = all.some(function (b) { var r = qRt[b]; return r && r.src === v; });
+      if (used && now - Math.max(srcOkT[v] || 0, qRunT) > 120000 && now - srcTryT[v] < 30000) { srcDown[v] = now; moved = true; }
+    });
+    all.forEach(function (b) {
+      var r = qRt[b]; if (!r) return;
+      if (srcDown[r.src]) { delete qRt[b]; moved = true; return; }
+      if (now - qRtT[b] > 45000 && !(qSeenT[b] > qRtT[b]) && srcOkT[r.src] > qRtT[b]) { qSkip[b] = (qSkip[b] || 0) + 1; delete qRt[b]; moved = true; }
+    });
+    if (moved) qStart();
+  }
+  function srcLoad() {                               // 원격 스위치 받기 (10분 단위로 새로 — 깃허브 캐시 피함)
+    fetch(SRC_URL + '?t=' + Math.floor(Date.now() / 600000), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        var c = rtClean(j);
+        if (JSON.stringify(c) === JSON.stringify(srcCfg)) return;
+        srcCfg = c; store.set('srcCfg', c); rtReset();
+        if (qRunning) qStart();
+      }).catch(function () {});
+  }
+  function srcUsed() {                               // 지금 쓰는 출처 이름 (안내 문구용)
+    var o = {}; qAllBases().forEach(function (b) { var r = !qIsCash(b) && qSrc(b); if (r) o[r.src] = 1; });
+    return SRC_ALL.filter(function (v) { return o[v]; }).map(function (v) { return SRC_NAME[v]; });
+  }
+  function qBin(list) { return list.filter(function (b) { var r = qSrc(b); return !!(r && r.src === 'binance'); }); }   // 바이낸스에서 받는 것만
+  srcLoad(); setInterval(srcLoad, 6 * 3600 * 1000); setInterval(rtWatch, 15000);
   function qIsKrw(b) { return qType(b) === 'KR_EQUITY'; }
   function qName(b) {
     if (IDX[b]) return { n: IDX[b].n, sub: IDX[b].sub };
@@ -2153,7 +2241,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     return { n: b, sub: Q_TYPE[qType(b)] || '' };
   }
   function qSubFull(b, nm) {        // 편집 화면의 작은 글씨: 기호 · 설명
-    if (IDX[b]) return nm.sub + (qIsCash(b) ? ' · ' + (IDX[b].ex || '') + ' 현물 지수 (장 시간만)' : { hl: ' · 하이퍼리퀴드', gate: ' · 게이트' }[IDX[b].src] || '');
+    if (IDX[b]) return nm.sub + (qIsCash(b) ? ' · ' + (IDX[b].ex || '') + ' 현물 지수 (장 시간만)' : (qSrc(b) ? ' · ' + SRC_NAME[qSrc(b).src] : ' · 출처 없음'));
     if (nm.sub && nm.sub.indexOf(b) >= 0) return nm.sub;
     var extra = nm.sub || Q_TYPE[qType(b)] || '';
     return extra ? b + ' · ' + extra : b;
@@ -2189,9 +2277,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     if (r.ch.className !== 'q-chg ' + cls) r.ch.className = 'q-chg ' + cls;
     if (qIsCash(b)) qSesPaint(b, Date.now());      // 현물 지수: 장 상태·제목은 따로
     else {
+      var rt = qSrc(b), rn = rt ? SRC_NAME[rt.src] + ' ' + rt.id + (rt.src === 'binance' ? 'USDT' : '') : '출처 없음';
       r.el.title = IDX[b]
-        ? IDX[b].n + ' 지수 선물 (' + (IDX[b].src === 'hl' ? '하이퍼리퀴드 ' : '게이트 ') + IDX[b].id + ' 무기한 선물 · 24시간 거래)\n지금 ' + qFmt(b, d.c) + ' · 24시간 전 ' + qFmt(b, d.o)
-        : qName(b).n + ' (' + b + 'USDT)\n$' + d.c + (qIsKrw(b) && fx && fx.k ? ' × ' + fx.k.toFixed(2) + '원' : '') + '\n24시간 전 $' + d.o;
+        ? IDX[b].n + ' 지수 선물 (' + rn + ' 무기한 선물 · 24시간 거래' + (rt && rt.x ? ' · 달러 값 × ' + (rt.x === 'k' ? '원/달러' : '엔/달러') : '') + ')\n지금 ' + qFmt(b, d.c) + ' · 24시간 전 ' + qFmt(b, d.o)
+        : qName(b).n + ' (' + rn + ')\n$' + d.c + (qIsKrw(b) && fx && fx.k ? ' × ' + fx.k.toFixed(2) + '원' : '') + '\n24시간 전 $' + d.o;
       r.el.title += '\n누르면 차트 · 일별 시세';
     }
     if (flash && prev != null && txt !== prevTxt && Date.now() - (r.fl || 0) > 1200) {   // 보이는 숫자가 바뀔 때만, 1.2초에 한 번까지
@@ -2346,7 +2435,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     else {
       ps = ['묶음 제목(증시 지수·지수 선물·원화·달러)을 누르면 접고 펼칩니다 · 탭마다 기억 · 접으면 오른 ▲·내린 ▼ 개수',
             '증시 지수: 거래소 장 시간에만 움직임 · 텐센트 증권·동방재부(Eastmoney) 공개 시세 (늦으면 \'지연\' 표시) · 한·중·일·미 밖의 시장은 휴장일 달력이 없어 거래가 없으면 \'휴장 추정\'',
-            '지수 선물·종목: 24시간 무기한 선물 가격 (거래소 시세 아님) · 하이퍼리퀴드·게이트(다우) / 종목 바이낸스'];
+            '지수 선물·종목: 24시간 무기한 선물 가격 (거래소 시세 아님) · 지금 출처: ' + (srcUsed().join('·') || '없음') + ' (막히면 다른 거래소로 자동 전환)'];
       if (def.note) ps.push(def.note);
     }
     if (fx && fx.src === 'er') ps.push('환율: Rates By Exchange Rate API');
@@ -2585,6 +2674,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
   /* 가격 받기: 실시간(WebSocket) → 안 되면 10초마다 */
   function qFetchOne(b) {
+    rtTry('binance');
     return fetch(Q_API + 'ticker/24hr?symbol=' + encodeURIComponent(b + 'USDT'), { cache: 'no-store' })
       .then(function (r) {
         if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
@@ -2593,6 +2683,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
       .then(function (j) {
         var c = +j.lastPrice, o = +j.openPrice;
         if (!(c > 0)) throw new Error('no price');
+        rtOk('binance'); qSeenT[b] = Date.now();
         qData[b] = { c: c, o: o }; qPaint(b, true);
         return true;
       });
@@ -2629,20 +2720,21 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     if (!qOn || document.hidden || qWs) return;
     var bases = qBin(qAllBases()); if (!bases.length) return;
     var ws, opened = false;
+    rtTry('binance');
     try {
       ws = qWs = new WebSocket('wss://fstream.binance.com/market/stream?streams=' +
         bases.map(function (b) { return b.toLowerCase() + 'usdt@miniTicker'; }).join('/'));
     } catch (e) { qWs = null; qStartPoll(); qStatus(); return; }
     qWsKey = bases.join(',');
     var guard = setTimeout(function () { if (!opened) { try { ws.close(); } catch (e) {} } }, 10000);
-    ws.onopen = function () { opened = true; clearTimeout(guard); if (qWs !== ws) return; qMode = 'live'; qStopPoll(); qStatus(); };
+    ws.onopen = function () { opened = true; clearTimeout(guard); if (qWs !== ws) return; rtOk('binance'); qMode = 'live'; qStopPoll(); qStatus(); };
     ws.onmessage = function (m) {
       if (qWs !== ws) return;
       try {
         var j = JSON.parse(m.data), d = j.data || j;
         if (d && d.s && d.c) {
           var b = String(d.s).replace(/USDT$/, '');
-          qData[b] = { c: +d.c, o: +d.o }; qLastT = Date.now();
+          qData[b] = { c: +d.c, o: +d.o }; qLastT = Date.now(); rtOk('binance'); qSeenT[b] = qLastT;
           qPaint(b, true); qStatusSoon();
         }
       } catch (e) {}
@@ -2658,7 +2750,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   }
   function qStop() { qStopPoll(); clearTimeout(qRetryT); qCloseWs(); qMode = 'idle'; idxStop(); macStop(); }
   function qStart() {
-    qStop();
+    qStop(); qRunT = Date.now();
     var first = qBin(qList(qTab)), rest = qBin(qAllBases()).filter(function (b) { return first.indexOf(b) < 0; });
     qSnapshot(first).then(function () { if (rest.length) qSnapshot(rest); });
     qConnect();
@@ -2666,46 +2758,54 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     macStart();
   }
 
-  /* ── 지수 선물 (24시간 무기한 선물): 하이퍼리퀴드 trade.xyz (코스피200·나스닥100·S&P500·니케이225), 게이트 (다우) ──
+  /* ── 지수 선물 + 다른 거래소로 옮긴 종목 (24시간 무기한 선물): 하이퍼리퀴드 trade.xyz · 게이트 · 비트겟 (출처 갈아타기 참고) ──
      가격 = 무기한 선물의 마크 가격(mark), 등락 = 24시간 전 대비 */
   var HL_API = 'https://api.hyperliquid.xyz/info', GT_API = 'https://api.gateio.ws/api/v4/futures/usdt/';
-  var hlWs = null, hlKey = '', hlPing = null, hlPollT = null, hlRetryT = null, gtT = null, gtRef = {}, gtRefT = 0, idxKey = '';
+  var BG_API = 'https://api.bitget.com/api/v2/mix/market/';
+  var hlWs = null, hlKey = '', hlPing = null, hlPollT = null, hlRetryT = null, gtT = null, gtRef = {}, gtRefT = 0, gtLast = {}, bgT = null, idxKey = '';
   var tcT = null, tcGen = 0, tcOn = false, qSesT = null;
-  function idxWanted() { return qAllBases().filter(qIsIdx); }
-  function idxSet(b, c, o) {
-    if (!(c > 0)) return;
+  function idxWanted() { return qAllBases().filter(function (b) { if (qIsCash(b)) return true; var r = qSrc(b); return !!(r && r.src !== 'binance'); }); }
+  function idxOn(list, v) { return list.filter(function (b) { var r = !qIsCash(b) && qSrc(b); return !!(r && r.src === v); }); }
+  function idxSet(b, c, o) {                 // 하이퍼리퀴드·게이트·비트겟 값 (게이트의 달러 환산 지수는 환율을 곱해 지수 점수로)
+    var m = rtMul(qSrc(b));
+    if (!(c > 0) || !m) return;
+    c *= m; o = o > 0 ? o * m : 0;
+    qSeenT[b] = Date.now();
     qData[b] = { c: c, o: o > 0 ? o : (qData[b] && qData[b].o) || c };
     qPaint(b, true);
   }
   function idxStop() {
-    clearInterval(hlPing); clearInterval(hlPollT); clearTimeout(hlRetryT); clearInterval(gtT);
-    hlPing = hlPollT = hlRetryT = gtT = null;
+    clearInterval(hlPing); clearInterval(hlPollT); clearTimeout(hlRetryT); clearInterval(gtT); clearInterval(bgT);
+    hlPing = hlPollT = hlRetryT = gtT = bgT = null;
     if (hlWs) { var w = hlWs; hlWs = null; try { w.close(); } catch (e) {} }
     tcGen++; tcOn = false; clearTimeout(tcT); clearInterval(qSesT); tcT = qSesT = null;
     hlKey = ''; idxKey = '';
   }
   function idxSync() {                       // 보고 있는 지수가 바뀌었을 때만 다시 연결
-    var want = idxWanted(), key = want.join(',');
-    if (key === idxKey && (hlWs || hlPollT || gtT || tcOn || !key)) return;
+    var want = idxWanted(), key = want.map(function (b) { var r = !qIsCash(b) && qSrc(b); return b + (r ? '=' + r.src + ':' + r.id : ''); }).join(',');
+    if (key === idxKey && (hlWs || hlPollT || gtT || bgT || tcOn || !key)) return;
     idxStop(); idxKey = key;
     if (!want.length || !qOn || document.hidden) return;
-    var hl = want.filter(function (b) { return IDX[b].src === 'hl'; }), gt = want.filter(function (b) { return IDX[b].src === 'gate'; });
+    var hl = idxOn(want, 'hl'), gt = idxOn(want, 'gate'), bg = idxOn(want, 'bitget');
     var tc = want.filter(qIsCash);
     if (hl.length) { hlSnapshot(hl); hlConnect(hl); }
     if (gt.length) { gtLoad(gt); gtT = setInterval(function () { gtLoad(gt); }, 5000); }
+    if (bg.length) { bgLoad(bg); bgT = setInterval(function () { bgLoad(bg); }, 5000); }
     if (tc.length) { tcOn = true; cashRun(tc, ++tcGen); qSesT = setInterval(qSesAll, 15000); }
   }
   // 하이퍼리퀴드: 한 번에 받아 두고(REST) 실시간은 WebSocket(activeAssetCtx)
   function hlSnapshot(list) {
     var dexes = {};
-    list.forEach(function (b) { dexes[IDX[b].id.split(':')[0]] = 1; });
+    list.forEach(function (b) { var id = qSrc(b).id; dexes[id.indexOf(':') > 0 ? id.split(':')[0] : ''] = 1; });
+    rtTry('hl');
     Object.keys(dexes).forEach(function (dex) {
-      fetch(HL_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'metaAndAssetCtxs', dex: dex }) })
+      fetch(HL_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dex ? { type: 'metaAndAssetCtxs', dex: dex } : { type: 'metaAndAssetCtxs' }) })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (j) {
           var by = {};
           j[0].universe.forEach(function (u, i) { by[u.name] = j[1][i]; });
-          list.forEach(function (b) { var x = by[IDX[b].id]; if (x) idxSet(b, +x.markPx, +x.prevDayPx); });
+          rtOk('hl');
+          list.forEach(function (b) { var r = qSrc(b), x = r && by[r.id]; if (x) idxSet(b, +x.markPx, +x.prevDayPx); });
         }).catch(function () {});
     });
   }
@@ -2713,12 +2813,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     var ws;
     try { ws = hlWs = new WebSocket('wss://api.hyperliquid.xyz/ws'); } catch (e) { hlFallback(list); return; }
     hlKey = list.join(',');
-    var byCoin = {}; list.forEach(function (b) { byCoin[IDX[b].id] = b; });
+    var byCoin = {}; list.forEach(function (b) { byCoin[qSrc(b).id] = b; });
+    rtTry('hl');
     var guard = setTimeout(function () { try { ws.close(); } catch (e) {} }, 10000);
     ws.onopen = function () {
       clearTimeout(guard);
       if (hlWs !== ws) return;
-      list.forEach(function (b) { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: IDX[b].id } })); });
+      rtOk('hl');
+      list.forEach(function (b) { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: qSrc(b).id } })); });
       clearInterval(hlPing); hlPing = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) {} }, 45000);   // 60초 조용하면 끊김
       clearInterval(hlPollT); hlPollT = null;
     };
@@ -2726,7 +2828,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
       if (hlWs !== ws) return;
       try {
         var j = JSON.parse(m.data);
-        if (j.channel === 'activeAssetCtx' && j.data && byCoin[j.data.coin]) idxSet(byCoin[j.data.coin], +j.data.ctx.markPx, +j.data.ctx.prevDayPx);
+        if (j.channel === 'activeAssetCtx' && j.data && byCoin[j.data.coin]) { rtOk('hl'); idxSet(byCoin[j.data.coin], +j.data.ctx.markPx, +j.data.ctx.prevDayPx); }
       } catch (e) {}
     };
     ws.onclose = function () {
@@ -2739,13 +2841,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     };
   }
   function hlFallback(list) { if (!hlPollT) hlPollT = setInterval(function () { hlSnapshot(list); }, 5000); }
-  // 게이트(다우): 5초마다 마크 가격, 24시간 전 값은 1시간 봉으로 (10분마다)
+  // 게이트: 5초마다 마크 가격, 24시간 전 값은 1시간 봉으로 (10분마다)
   function gtLoad(list) {
     list.forEach(function (b) {
-      var id = IDX[b].id;
+      var r0 = qSrc(b); if (!r0 || r0.src !== 'gate') return;
+      var id = r0.id;
+      rtTry('gate');
       fetch(GT_API + 'tickers?contract=' + encodeURIComponent(id), { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (j) { var t = j && j[0]; if (t) idxSet(b, +t.mark_price, gtRef[b]); })
+        .then(function (j) { var t = j && j[0]; if (t && +t.mark_price > 0) { rtOk('gate'); gtLast[b] = +t.mark_price; idxSet(b, gtLast[b], gtRef[b]); } })
         .catch(function () {});
       if (!gtRef[b] || Date.now() - gtRefT > 10 * 60 * 1000) {
         fetch(GT_API + 'candlesticks?contract=mark_' + encodeURIComponent(id) + '&interval=1h&limit=25', { cache: 'no-store' })
@@ -2753,9 +2857,20 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
           .then(function (c) {
             if (!Array.isArray(c) || !c.length) return;
             gtRef[b] = +c[0].o; gtRefT = Date.now();
-            if (qData[b]) idxSet(b, qData[b].c, gtRef[b]);
+            if (gtLast[b]) idxSet(b, gtLast[b], gtRef[b]);
           }).catch(function () {});
       }
+    });
+  }
+  // 비트겟: 5초마다 마크 가격 · 24시간 전 값(open24h)
+  function bgLoad(list) {
+    list.forEach(function (b) {
+      var r0 = qSrc(b); if (!r0 || r0.src !== 'bitget') return;
+      rtTry('bitget');
+      fetch(BG_API + 'ticker?productType=USDT-FUTURES&symbol=' + encodeURIComponent(r0.id), { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (j) { var t = j && j.data && j.data[0], c = t && (+t.markPrice || +t.lastPr); if (c > 0) { rtOk('bitget'); idxSet(b, c, +t.open24h); } })
+        .catch(function () {});
     });
   }
 
@@ -3131,23 +3246,32 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
       if (tcOk) return tcHist().then(tag('tc')).catch(dayFb);
       var e0 = new Error('nohist'); e0.nohist = true; return Promise.reject(e0);
     }
-    if (IDX[b] && IDX[b].src === 'hl') {     // 하이퍼리퀴드: 1m·30m·1d (년봉은 하루 봉을 묶음, 최대 5000개)
+    var rt = qSrc(b);
+    if (!rt) return Promise.reject(new Error('nosrc'));
+    if (rt.src === 'hl') {                   // 하이퍼리퀴드: 1m·30m·1d (년봉은 하루 봉을 묶음, 최대 5000개)
       var cnt = kind === 'y' ? 5000 : 1000;
       return fetch(HL_API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'candleSnapshot', req: { coin: IDX[b].id, interval: intra ? kind + 'm' : '1d', startTime: now - cnt * ms, endTime: now + ms } }) })
+        body: JSON.stringify({ type: 'candleSnapshot', req: { coin: rt.id, interval: intra ? kind + 'm' : '1d', startTime: now - cnt * ms, endTime: now + ms } }) })
         .then(dvJson).then(function (a) { return (a || []).map(function (x) { return { t: +x.t, o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +x.v }; }); });
     }
-    if (IDX[b]) {                            // 게이트: 가격은 마크 가격 봉, 거래량은 거래 봉
-      var u = GT_API + 'candlesticks?interval=' + (intra ? kind + 'm' : '1d') + '&limit=1000&contract=', id = encodeURIComponent(IDX[b].id);
+    if (rt.src === 'bitget') {               // 비트겟: [시각, 시, 고, 저, 종, 거래량, 거래대금] 오래된 → 최근
+      // 1D·1M 은 한국 시각보다 1시간 이른 UTC+8 기준 → 바이낸스·하이퍼리퀴드와 같은 UTC 기준인 1Dutc·1Mutc (2026-11-29 확인)
+      return fetch(BG_API + 'candles?productType=USDT-FUTURES&limit=1000&symbol=' + encodeURIComponent(rt.id) + '&granularity=' + (intra ? kind + 'm' : kind === 'y' ? '1Mutc' : '1Dutc'), { cache: 'no-store' })
+        .then(dvJson).then(function (j) { return ((j && j.data) || []).map(function (x) { return { t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5] }; }); });
+    }
+    if (rt.src === 'gate') {                 // 게이트: 가격은 마크 가격 봉, 거래량은 거래 봉 (달러 환산 지수는 지금 환율을 곱함)
+      var gm = rtMul(rt);
+      if (!gm) return Promise.reject(new Error('nofx'));
+      var u = GT_API + 'candlesticks?interval=' + (intra ? kind + 'm' : '1d') + '&limit=1000&contract=', id = encodeURIComponent(rt.id);
       return Promise.all([
         fetch(u + 'mark_' + id, { cache: 'no-store' }).then(dvJson),
         fetch(u + id, { cache: 'no-store' }).then(dvJson).catch(function () { return []; })
       ]).then(function (r) {
         var vol = {}; (r[1] || []).forEach(function (x) { vol[x.t] = +x.v; });
-        return (r[0] || []).map(function (x) { return { t: x.t * 1000, o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: vol[x.t] || 0 }; });
+        return (r[0] || []).map(function (x) { return { t: x.t * 1000, o: +x.o * gm, h: +x.h * gm, l: +x.l * gm, c: +x.c * gm, v: vol[x.t] || 0 }; });
       });
     }
-    return fetch(Q_API + 'klines?symbol=' + encodeURIComponent(b + 'USDT') + '&interval=' + (intra ? kind + 'm' : kind === 'y' ? '1M' : '1d') + '&limit=1000', { cache: 'no-store' })
+    return fetch(Q_API + 'klines?symbol=' + encodeURIComponent(rt.id + 'USDT') + '&interval=' + (intra ? kind + 'm' : kind === 'y' ? '1M' : '1d') + '&limit=1000', { cache: 'no-store' })
       .then(dvJson).then(function (a) { return (a || []).map(function (k) { return { t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }; }); });
   }
   function dvClean(a, kind) {
@@ -3244,8 +3368,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
       return I.sub + ' · ' + (I.ex || '') + (I.hm ? ' 주식 · ' : ' 현물 지수 · ') + cashLong(cashStateB(b, now), now);
     }
     if (qIsMac(b)) return IDX[b].sub + ' · 동방재부(Eastmoney) 공개 시세';
-    if (IDX[b]) return IDX[b].sub.split(' · ')[0] + ' 무기한 선물 · ' + (IDX[b].src === 'hl' ? '하이퍼리퀴드' : '게이트');
-    var nm = qName(b), s = b + 'USDT 무기한 선물 · 바이낸스';
+    var rt = qSrc(b), rn = rt ? SRC_NAME[rt.src] : '출처 없음';
+    if (IDX[b]) return IDX[b].sub.split(' · ')[0] + ' 무기한 선물 · ' + rn;
+    var nm = qName(b), s = (rt ? rt.id + (rt.src === 'binance' ? 'USDT' : '') : b) + ' 무기한 선물 · ' + rn;
     if (nm.sub && nm.sub.indexOf(b) < 0) s = nm.sub + ' · ' + s;
     return s + (qIsKrw(b) ? ' · 원화 환산' : '');
   }
@@ -3278,7 +3403,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     var per = dv.per, kind = dvKind(per), intra = dvIntra(per), I = IDX[b], cash = qIsCash(b), cm = cash || qIsMac(b);
     var hs = dvHistSrc[b + ':' + kind] || (I && I.em ? 'em' : 'tc');   // em·tc, 년봉을 일봉으로 만들었으면 tc·emd·tcd
     var src = cm ? cashSrcName(b) + (dvCan(b, kind) ? ' · 차트 ' + (/^em/.test(hs) ? '동방재부(Eastmoney)' : '텐센트 증권') : '')
-            : I ? ({ hl: '하이퍼리퀴드 trade.xyz ' + I.id, gate: '게이트 ' + I.id + ' 마크 가격' }[I.src] || '') : '바이낸스 ' + b + 'USDT';
+            : (function (rt) { return rt ? SRC_NAME[rt.src] + ' ' + rt.id + (rt.src === 'binance' ? 'USDT' : rt.src === 'gate' || rt.src === 'hl' ? ' 마크 가격' : '') + (rt.x ? ' × ' + (rt.x === 'k' ? '원/달러' : '엔/달러') + ' (지금 환율)' : '') : '없음'; })(qSrc(b));
     var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
     var ps = [touch ? '차트를 손가락으로 누른 채 옆으로 움직이면 그 봉 값이 위에 나옵니다' : '차트에 마우스를 올리면 그 봉 값 · 끌면 지난 기간 · 휠로 넓게/좁게 · 두 번 클릭하면 처음 화면'];
     if (intra) ps.push(DV_PER[per].n + ' · 시각 = 봉 시작 (한국 시각) · ' + (cm ? (per === '1' ? '최근 거래일 하루치' : '최근 약 한 달') + (cash ? ' · 장 시간에만' : '') : '최근 1000개 (' + (per === '1' ? '약 17시간' : '약 3주') + ')'));
