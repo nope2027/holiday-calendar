@@ -1128,6 +1128,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
         <label class="switch">항상 위에 표시 <input type="checkbox" id="optPin"></label>
         <label class="switch">Windows 시작할 때 자동 실행 <input type="checkbox" id="optAuto"></label>
         <div class="seg" style="margin-top:6px"><button id="optReset">위치 초기화 (화면 오른쪽 위로)</button></div>
+        <p class="hint">창 옮기기: 단추·입력 칸·링크·차트가 아닌 곳이면 어디든 잡고 끌면 됩니다 (위 막대·시계·요일 줄·여백·목록 등. 달력 날짜·시세 줄은 조금 더 끌면 옮겨짐). 위 막대나 시계를 두 번 클릭하면 시계만 보기.</p>
       </section>
       <section id="dataInfo">
         <h4>데이터 기준</h4>
@@ -2038,20 +2039,42 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     $('pinBtn').onclick = function () { send({ type: 'pin', value: !hostState.pin }); };
     $('hideBtn').onclick = function () { send({ type: 'hide' }); };
     $('closeBtn').onclick = function () { send({ type: 'exit' }); };
-    // 위 막대(시계만 보기에서는 시계)를 잡고 4px 넘게 움직이면 창 이동, 그냥 두 번 누르면 시계만 ↔ 전체
-    var dragFrom = null;
-    var NOGRAB = 'button, input, select, textarea, a, label';
+    // 창 옮기기 (2026-12-11 넓힘 — 전에는 위 막대만): 단추·입력 칸·링크·차트가 아닌 곳은 어디든 잡고 끌면 이동
+    //  빈 곳(시계·요일 줄·여백·목록·머리글…)은 4px, 누르는 칸(달력 날짜·시세 줄·나라 상태 줄·히트맵 칸·표 줄)은 10px 넘게 끌어야 이동 → 그냥 누르기는 그대로
+    //  옮긴 뒤 따라오는 클릭은 버림. 작은 단추·입력 칸·링크·차트 그림·스크롤 막대 자리·메모 풍선·크기 손잡이는 제외. 시계만 보기에서는 시계(=창 전체)
+    //  위 막대·시계를 그냥 두 번 누르면 시계만 ↔ 전체 (그대로)
+    var dragFrom = null, dragEat = false;
+    var NOGRAB = 'button, input, select, textarea, a, label, [contenteditable], canvas, #tip, #grip, #hmTip, [data-nodrag]';
+    var SOFT = '.cell, [role="button"], .hm-t, tr[data-i], tr[data-k], th[data-s], .st, .q-mi, .q-grp, .hm-it';   // 줄 모양 단추(.st 등)는 단추여도 '누르는 칸'
+    function onScrollbar(e) {                      // 스크롤 막대(가려지는 막대 포함) 자리를 누른 것인지 — 오른쪽·아래 16px
+      for (var el = e.target; el && el.nodeType === 1; el = el.parentElement) {
+        var sy = el.scrollHeight > el.clientHeight + 1, sx = el.scrollWidth > el.clientWidth + 1;
+        if (!sy && !sx) continue;
+        var cs = getComputedStyle(el), r = el.getBoundingClientRect();
+        if (sy && /auto|scroll/.test(cs.overflowY) && e.clientX >= r.right - 16) return true;
+        if (sx && /auto|scroll/.test(cs.overflowX) && e.clientY >= r.bottom - 16) return true;
+      }
+      return false;
+    }
     document.addEventListener('mousedown', function (e) {
-      if (e.button !== 0 || e.target.closest(NOGRAB)) return;
-      if (!e.target.closest(compact ? '.clocks' : '.top, .q-top, .qd-head')) return;
-      dragFrom = { x: e.screenX, y: e.screenY };
-    });
+      dragFrom = null; dragEat = false;            // 새로 누르면 이전 '클릭 버리기'는 끝
+      if (e.button !== 0) return;
+      var soft = e.target.closest(SOFT), no = e.target.closest(NOGRAB);
+      if (no && no !== soft) return;               // 줄 안의 작은 단추(편집 ↑↓ 등)는 제외
+      if (compact && !e.target.closest('.clocks')) return;
+      if (onScrollbar(e)) return;
+      dragFrom = { x: e.screenX, y: e.screenY, d: soft ? 10 : 4 };
+    }, true);
     document.addEventListener('mousemove', function (e) {
       if (!dragFrom) return;
       if (!(e.buttons & 1)) { dragFrom = null; return; }
-      if (Math.abs(e.screenX - dragFrom.x) + Math.abs(e.screenY - dragFrom.y) > 4) { dragFrom = null; send({ type: 'drag' }); }
+      if (Math.abs(e.screenX - dragFrom.x) + Math.abs(e.screenY - dragFrom.y) > dragFrom.d) { dragFrom = null; dragEat = true; send({ type: 'drag' }); }
     });
     document.addEventListener('mouseup', function () { dragFrom = null; });
+    document.addEventListener('click', function (e) {          // 창을 옮긴 뒤 놓을 때 생기는 마우스 클릭 → 날짜 선택·차트 열기 등이 되지 않게 (키보드·코드 클릭은 detail 0 → 그대로)
+      if (!dragEat || !e.detail) return;
+      dragEat = false; e.preventDefault(); e.stopPropagation();
+    }, true);
     document.addEventListener('dblclick', function (e) {
       if (e.target.closest(NOGRAB)) return;
       if (e.target.closest(compact ? '.clocks' : '.top, .q-top, .clocks')) { e.preventDefault(); setCompact(!compact); }
