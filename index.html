@@ -1086,9 +1086,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
       <section>
         <h4>달력 일정 (선물·옵션 만기 · FOMC)</h4>
         <label class="switch">큰 만기 (3·6·9·12월) <input type="checkbox" id="optXpBig"></label>
-        <label class="switch">매달 옵션 만기도 <input type="checkbox" id="optXpMon"></label>
+        <label class="switch">매달 만기 (한 둘째 목 · 일 둘째 금 · 미 셋째 금) <input type="checkbox" id="optXpMon"></label>
         <label class="switch">FOMC 금리 결정일 <input type="checkbox" id="optFomc"></label>
-        <p class="hint">한국 코스피200 = 둘째 목요일 (3·6·9·12월은 선물·옵션 동시만기) · 일본 닛케이225 SQ = 둘째 금요일 (3·6·9·12월 메이저 SQ) · 미국 = 셋째 금요일 (3·6·9·12월 쿼드러플 위칭). 그날이 휴장이면 앞 거래일로 앞당겨 표시합니다. 위 '표시할 나라'에서 끈 나라는 안 보입니다.</p>
+        <p class="hint">한국 코스피200 = 둘째 목요일 (3·6·9·12월은 선물·옵션 동시만기) · 일본 닛케이225 SQ = 둘째 금요일 (3·6·9·12월 메이저 SQ) · 미국 = 셋째 금요일 (3·6·9·12월 쿼드러플 위칭). 해마다 자동으로 계산하고, 그날이 휴장(예정 포함)이면 앞 거래일로 앞당겨 표시합니다. 위 '표시할 나라'에서 끈 나라는 안 보입니다.</p>
         <p class="hint">FOMC = 미국 연준 회의 둘째 날(미국 날짜)에 '● FOMC'. 결과 발표 14:00 ET = 한국 다음 날 새벽 3시(미국 서머타임)·4시. 날짜에 마우스를 올리면 한국 시각·점도표 여부가 나옵니다.</p>
       </section>
       <section data-host-block>
@@ -1174,8 +1174,213 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   function pctTxt(p, cls) { return sgn(cls) + Math.abs(p).toFixed(2) + '%'; }   // cls = 그 자리의 오름·내림 판정 (up·dn·flat)
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+  /* ── 시간대 (거래소 현지 날짜·시각) ── */
+  var TZ = { KR: 'Asia/Seoul', CN: 'Asia/Shanghai', JP: 'Asia/Tokyo', US: 'America/New_York' };
+  var MKT = (D.quotes && D.quotes.markets) || {};      // 휴장 달력 없는 시장(홍콩·대만·유럽 등): 시간대 · 정규장 시간만
+  Object.keys(MKT).forEach(function (c) { if (!TZ[c] && MKT[c] && MKT[c].tz) TZ[c] = MKT[c].tz; });
+  var fmtCache = {};
+  function partsIn(tz, t) {
+    var f = fmtCache[tz] || (fmtCache[tz] = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    var o = {};
+    f.formatToParts(new Date(t)).forEach(function (p) { o[p.type] = p.value; });
+    return { y: +o.year, m: +o.month, d: +o.day, h: (+o.hour) % 24, mi: +o.minute, s: +o.second,
+             key: o.year + '-' + o.month + '-' + o.day };
+  }
+  function localKey(c, t) { try { return partsIn(TZ[c], t).key; } catch (e) { return todayKey(); } }
+  function offsetMs(tz, t) { var p = partsIn(tz, t); return Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - Math.floor(t / 1000) * 1000; }
+  // 거래소 현지 날짜 + 'HH:MM' → 실제 시각(ms)
+  function instantAt(tz, k, hhmm) {
+    var a = k.split('-'), b = hhmm.split(':');
+    var wall = Date.UTC(+a[0], +a[1] - 1, +a[2], +b[0], +b[1]);
+    return wall - offsetMs(tz, wall - offsetMs(tz, wall));
+  }
+  function tzName(tz, t) {
+    try {
+      var ps = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date(t));
+      for (var i = 0; i < ps.length; i++) if (ps[i].type === 'timeZoneName') return ps[i].value;
+    } catch (e) {}
+    return '';
+  }
+  function addDayKey(k, n) { return toKey(addDays(fromKey(k), n)); }
+
+  /* ── 해마다 이어지는 휴장 계산 (2026-12-17) ──
+     data.js 의 공식 자료(upto = 나라별 마지막 해) 다음 해부터 '올해 + rule.ahead 년'까지 규칙으로 만들어 덧붙임 — 모두 '예정'(t) · gen
+     한국 = 관공서 공휴일 규정(대체공휴일) + 우주항공청 음력 + 선거일(공직선거법) + KRX 연말 휴장(12/31, 주말·공휴일이면 그 전 거래일)·새해 10시 개장
+     중국 = 법정 휴일만 (연휴·조휴는 매년 11월 국무원 발표) · 일본 = 祝日法(振替休日·国民の休日, 춘분·추분 계산식) + JPX 연시·연말 휴업
+     미국 = NYSE 규칙(토 → 금, 일 → 월, 1/1이 토요일이면 없음) + 13:00 조기폐장(7/3 · 블랙프라이데이 · 12/24)
+     공식 자료와 같은지: tests/xp_rule_test.py (2026·2027·미국 2028 공식 자료를 규칙으로 다시 만들어 비교) */
+  var RULE = D.rule || {}, UPTO = D.upto || {};
+  function ruleLast(t) { var ks = Object.keys(t || {}).map(Number); return ks.length ? Math.max.apply(null, ks) : 0; }
+  var GEN_TO = Math.max(+D.to.slice(0, 4), Math.min(new Date().getFullYear() + (RULE.ahead || 3), ruleLast(RULE.kr), ruleLast(RULE.cn)));
+  ORDER.forEach(function (c) { if (UPTO[c] > GEN_TO) GEN_TO = UPTO[c]; });
+  function nthWd(y, m, wd, n) {                         // y년 m월 n째 wd요일 (n = -1 이면 마지막)
+    if (n > 0) return key(y, m, 1 + (wd - new Date(y, m - 1, 1).getDay() + 7) % 7 + (n - 1) * 7);
+    var last = new Date(y, m, 0); return key(y, m, last.getDate() - (last.getDay() - wd + 7) % 7);
+  }
+  function wdOf(k) { return fromKey(k).getDay(); }
+  function md2(k) { return +k.slice(5, 7) + '/' + +k.slice(8); }
+  function easterKey(y) {                               // 부활절 (그레고리력)
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+        g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+        l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+    return key(y, Math.floor(n / 31), n % 31 + 1);
+  }
+  function kstAt(tz, k, hm) { var p = partsIn('Asia/Seoul', instantAt(tz, k, hm)); return mdw(p.key) + ' ' + pad(p.h) + ':' + pad(p.mi); }
+  var GEN = {
+    KR: function (y) {
+      var L = (RULE.kr || {})[y]; if (!L) return null;
+      var out = [], H = {}, yy = String(y).slice(2), md = function (x) { return y + '-' + x; }, vote = RULE.krVote || {};
+      var put = function (k, n) { (H[k] = H[k] || []).push(n); };
+      // [날짜, 이름, 대체 규칙] — sat: 토·일과 겹치면 · kid: 토·일·다른 공휴일과 겹치면 · '': 없음
+      var base = [[md('01-01'), '신정', ''], [md('03-01'), '삼일절', 'sat'], [md('05-01'), '노동절', 'sat'], [md('05-05'), '어린이날', 'kid'],
+        [md(L[1]), '부처님오신날', 'sat'], [md('06-06'), '현충일', ''], [md('07-17'), '제헌절', 'sat'], [md('08-15'), '광복절', 'sat'],
+        [md('10-03'), '개천절', 'sat'], [md('10-09'), '한글날', 'sat'], [md('12-25'), '성탄절', 'sat']];
+      var per = [['설날', '설', md(L[0]), 'seol'], ['추석', '추석', md(L[2]), 'chu']];   // 앞뒤 하루씩 3일 — 일요일·다른 공휴일과 겹치면 대체
+      base.forEach(function (b) { put(b[0], b[1]); });
+      per.forEach(function (p) { [-1, 0, 1].forEach(function (i) { put(addDayKey(p[2], i), p[0]); }); });
+      Object.keys(vote).forEach(function (k) { if (+k.slice(0, 4) === y) put(k, vote[k][0]); });
+      var off = function (k) { var w = wdOf(k); return w === 0 || w === 6 || !!H[k]; };
+      var subs = [];                                    // [뒤에서부터 찾을 날, 설명, 묶음]
+      base.forEach(function (b) {
+        var w = wdOf(b[0]), other = H[b[0]].length > 1;
+        if ((b[2] === 'sat' || b[2] === 'kid') && (w === 0 || w === 6)) subs.push([b[0], b[1] + '(' + WD[w] + ') 대체', b[0].slice(5).replace('-', '')]);
+        else if (b[2] === 'kid' && other) subs.push([b[0], H[b[0]].join('·') + ' 겹침 대체', b[0].slice(5).replace('-', '')]);
+      });
+      per.forEach(function (p) {
+        [-1, 0, 1].forEach(function (i) {
+          var k = addDayKey(p[2], i), w = wdOf(k), oth = H[k].filter(function (n) { return n !== p[0]; });
+          var nm = i ? p[1] + ' 연휴' : p[0];
+          if (w === 0) subs.push([addDayKey(p[2], 1), nm + '(일) 대체', p[3]]);
+          else if (oth.length) subs.push([addDayKey(p[2], 1), p[0] + '·' + oth.join('·') + ' 겹침 대체', p[3]]);
+        });
+      });
+      var grp = {}, subOut = [];                        // 대체공휴일은 원래 휴일 뒤에 (목록 한 줄 제목 = 원래 휴일)
+      subs.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }).forEach(function (x) {
+        var k = addDayKey(x[0], 1); while (off(k)) k = addDayKey(k, 1);
+        put(k, '대체공휴일'); grp[x[2]] = 'kr-' + x[2] + '-' + yy;
+        subOut.push({ s: k, n: '대체공휴일', k: 'hol', g: grp[x[2]], d: x[1], cell: '대체휴일' });
+      });
+      base.forEach(function (b) {
+        var w = wdOf(b[0]), e = { s: b[0], n: b[1], k: 'hol' }, gk = b[0].slice(5).replace('-', '');
+        if (grp[gk]) e.g = grp[gk];
+        if (!b[2] && b[1] !== '신정' && (w === 0 || w === 6)) e.d = WD[w] + '요일 · 대체공휴일 없음';
+        out.push(e);
+      });
+      per.forEach(function (p) {
+        var a = addDayKey(p[2], -1), z = addDayKey(p[2], 1), cell = {};
+        cell[a] = p[1] + ' 연휴'; cell[p[2]] = p[0]; cell[z] = p[1] + ' 연휴';
+        var e = { s: a, e: z, n: p[0] + ' 연휴', k: 'hol', d: mdw(p[2]) + ' ' + p[0], cell: cell };
+        if (grp[p[3]]) e.g = grp[p[3]];
+        out.push(e);
+      });
+      Object.keys(vote).forEach(function (k) { if (+k.slice(0, 4) === y) out.push({ s: k, n: vote[k][0], k: 'hol', d: '공직선거법 선거일', cell: vote[k][1] }); });
+      out = out.concat(subOut);
+      var ye = md('12-31'); while (off(ye)) ye = addDayKey(ye, -1);
+      out.push({ s: ye, n: '연말 휴장일', k: 'mkt', d: 'KRX 연말 휴장 (공휴일 아님)' + (ye !== md('12-31') ? ' · 12/31이 ' + WD[wdOf(md('12-31'))] + '요일이라 그 전 거래일' : '') });
+      var ny = md('01-01'); while (off(ny)) ny = addDayKey(ny, 1);
+      out.push({ s: ny, n: '새해 첫 거래일', k: 'time', open: '10:00', d: '예년 기준 증시 10:00 개장 (1시간 늦게) · 파생상품 09:45' });
+      return out;
+    },
+    CN: function (y) {
+      var L = (RULE.cn || {})[y]; if (!L) return null;
+      var md = function (x) { return y + '-' + x; }, ny = md(L[0]), eve = addDayKey(ny, -1), T = '법정 휴일 · 연휴는 보통 전해 11월 국무원 발표';
+      return [
+        { s: md('01-01'), n: '신정', o: '元旦', k: 'hol', d: T },
+        { s: eve, e: addDayKey(ny, 2), n: '춘절', o: '春节', k: 'hol', d: '법정 휴일 ' + md2(eve) + '~' + md2(addDayKey(ny, 2)) + ' (섣달 그믐~정월 초사흘) · 실제 휴장은 보통 8~9일' },
+        { s: md(L[1]), n: '청명절', o: '清明节', k: 'hol', d: T },
+        { s: md('05-01'), e: md('05-02'), n: '노동절', o: '劳动节', k: 'hol', d: '법정 휴일 5/1~5/2 · 실제 휴장은 보통 5일' },
+        { s: md(L[2]), n: '단오절', o: '端午节', k: 'hol', d: T },
+        { s: md(L[3]), n: '중추절', o: '中秋节', k: 'hol', d: T },
+        { s: md('10-01'), e: md('10-03'), n: '국경절', o: '国庆节', k: 'hol', d: '법정 휴일 10/1~10/3 · 보통 10/7까지 연휴' }
+      ];
+    },
+    JP: function (y) {
+      var H = {}, out = [], yy = String(y).slice(2), md = function (x) { return y + '-' + x; };
+      var q = Math.floor((y - 1980) / 4), sp = Math.floor(20.8431 + 0.242194 * (y - 1980) - q), au = Math.floor(23.2488 + 0.242194 * (y - 1980) - q);
+      [[md('01-01'), '元日'], [nthWd(y, 1, 1, 2), '成人の日'], [md('02-11'), '建国記念の日'], [md('02-23'), '天皇誕生日'], [key(y, 3, sp), '春分の日'],
+       [md('04-29'), '昭和の日'], [md('05-03'), '憲法記念日'], [md('05-04'), 'みどりの日'], [md('05-05'), 'こどもの日'], [nthWd(y, 7, 1, 3), '海の日'],
+       [md('08-11'), '山の日'], [nthWd(y, 9, 1, 3), '敬老の日'], [key(y, 9, au), '秋分の日'], [nthWd(y, 10, 1, 2), 'スポーツの日'],
+       [md('11-03'), '文化の日'], [md('11-23'), '勤労感謝の日']].forEach(function (h) { H[h[0]] = h[1]; });
+      Object.keys(H).sort().forEach(function (k) {     // 国民の休日: 앞뒤 날이 모두 공휴일인 평일
+        var m = addDayKey(k, 1); if (!H[m] && H[addDayKey(k, 2)] && wdOf(m) !== 0) H[m] = '国民の休日';
+      });
+      Object.keys(H).sort().forEach(function (k) {     // 振替休日: 일요일인 공휴일 → 그다음 공휴일 아닌 날
+        if (wdOf(k) !== 0) return;
+        var n = addDayKey(k, 1); while (H[n]) n = addDayKey(n, 1); H[n] = '振替休日|' + H[k] + '|' + k;
+      });
+      var NM = { '元日': ['새해 첫날', '새해 첫날'], '成人の日': ['성인의 날', '그해 성인이 된 사람을 축하 (1월 둘째 월요일)'],
+        '建国記念の日': ['건국기념일', '일본 건국을 기념하는 날'], '天皇誕生日': ['천황 탄생일', '현 천황(나루히토)의 생일'],
+        '春分の日': ['춘분의 날', '자연을 기리고 생물을 아끼는 날'], '昭和の日': ['쇼와의 날', '쇼와 천황 생일 · 골든위크 시작'],
+        '憲法記念日': ['헌법기념일', '일본국 헌법 시행 기념'], 'みどりの日': ['녹색의 날', '자연과 친해지는 날'], 'こどもの日': ['어린이날', '어린이의 행복을 비는 날'],
+        '海の日': ['바다의 날', '바다의 은혜에 감사하는 날 (7월 셋째 월요일)'], '山の日': ['산의 날', '산과 친해지는 날'],
+        '敬老の日': ['경로의 날', '노인을 공경하는 날 (9월 셋째 월요일)'], '秋分の日': ['추분의 날', '조상을 기리는 날'],
+        'スポーツの日': ['스포츠의 날', '스포츠를 즐기는 날 (10월 둘째 월요일)'], '文化の日': ['문화의 날', '자유와 평화, 문화를 기리는 날'],
+        '勤労感謝の日': ['근로감사의 날', '노동을 존중하고 서로 감사하는 날'], '国民の休日': ['국민의 휴일', '두 공휴일 사이에 낀 평일'] };
+      var sw = Object.keys(H).some(function (k) { return H[k] === '国民の休日' && k.slice(5, 7) === '09'; });
+      Object.keys(H).sort().forEach(function (k) {
+        var v = H[k].split('|'), e;
+        if (v[0] === '振替休日') e = { s: k, n: '대체휴일', o: '振替休日', k: 'hol', d: NM[v[1]][0] + '(일) 대체', g: 'jp-' + v[2].slice(5).replace('-', '') + '-' + yy };
+        else e = { s: k, n: NM[v[0]][0], o: v[0], k: 'hol', d: NM[v[0]][1] };
+        if (v[0] !== '振替休日' && wdOf(k) === 0) { var sub = Object.keys(H).filter(function (x) { return H[x].indexOf('|' + k) > 0; })[0]; if (sub) e.g = 'jp-' + k.slice(5).replace('-', '') + '-' + yy; }
+        if (k.slice(5, 7) === '05' && k.slice(5) <= '05-07') { e.g = 'jp-gw-' + yy; e.gn = '골든위크'; }
+        if (sw && k.slice(5, 7) === '09' && (v[0] === '敬老の日' || v[0] === '国民の休日' || v[0] === '秋分の日')) { e.g = 'jp-sw-' + yy; e.gn = '실버위크'; }
+        if (v[0] === '元日') { e.g = 'jp-ny-' + yy; e.gn = '연시 휴장'; }
+        out.push(e);
+      });
+      out.push({ s: md('01-02'), e: md('01-03'), n: '연시 휴장', o: '年始休業', k: 'mkt', g: 'jp-ny-' + yy, d: '거래소 휴업일 (공휴일 아님)' });
+      out.push({ s: md('12-31'), n: '연말 휴장', o: '年末休業', k: 'mkt', d: '거래소 휴업일 (공휴일 아님)' });
+      return out;
+    },
+    US: function (y) {
+      var out = [], md = function (x) { return y + '-' + x; };
+      var hol = function (k, n, o, d, kind) { var e = { s: k, n: n, o: o, k: kind || 'hol' }; if (d) e.d = d; out.push(e); };
+      var obs = function (x, n, o, d) {                // 토요일 → 금요일, 일요일 → 월요일 휴장
+        var k = md(x), w = wdOf(k);
+        if (w === 6) hol(addDayKey(k, -1), n + ' (대체)', o, md2(k) + '가 토요일이라 금요일 휴장');
+        else if (w === 0) hol(addDayKey(k, 1), n + ' (대체)', o, md2(k) + '가 일요일이라 월요일 휴장');
+        else hol(k, n, o, d);
+      };
+      var early = function (k, n) { out.push({ s: k, close: '13:00', n: '조기폐장 (' + n + ')', o: 'Early close', k: 'early', d: '13:00 마감 · 한국시간 ' + kstAt('America/New_York', k, '13:00') }); };
+      var w1 = wdOf(md('01-01'));                      // 1/1이 토요일이면 그 전 금요일(12/31)은 연말이라 열고 휴장 없음 (NYSE 규칙)
+      if (w1 === 0) hol(md('01-02'), '새해 첫날 (대체)', "New Year's Day", '1/1이 일요일이라 월요일 휴장');
+      else if (w1 !== 6) hol(md('01-01'), '새해 첫날', "New Year's Day");
+      hol(nthWd(y, 1, 1, 3), '마틴 루서 킹 데이', 'MLK Jr. Day', '킹 목사 기념일 (1월 셋째 월요일)');
+      hol(nthWd(y, 2, 1, 3), '대통령의 날', "Presidents' Day", '워싱턴 탄생일 (2월 셋째 월요일)');
+      hol(addDayKey(easterKey(y), -2), '성금요일', 'Good Friday', '부활절 직전 금요일 · 연방공휴일은 아니고 증시만 휴장', 'mkt');
+      hol(nthWd(y, 5, 1, -1), '메모리얼 데이', 'Memorial Day', '전몰장병 추모일 (5월 마지막 월요일)');
+      obs('06-19', '준틴스', 'Juneteenth', '노예해방 기념일');
+      var w4 = wdOf(md('07-04'));
+      if (w4 >= 2 && w4 <= 5) early(md('07-03'), '독립기념일 전날');
+      obs('07-04', '독립기념일', 'Independence Day');
+      hol(nthWd(y, 9, 1, 1), '노동절', 'Labor Day', '9월 첫째 월요일');
+      hol(nthWd(y, 10, 1, 2), '콜럼버스 데이', 'Columbus Day', '연방공휴일 · 증시는 정상 개장, 채권시장 휴장', 'open');
+      var wv = wdOf(md('11-11'));
+      if (wv >= 1 && wv <= 5) hol(md('11-11'), '재향군인의 날', 'Veterans Day', '연방공휴일 · 증시는 정상 개장, 채권시장 휴장', 'open');
+      var tg = nthWd(y, 11, 4, 4);
+      hol(tg, '추수감사절', 'Thanksgiving Day', '11월 넷째 목요일');
+      early(addDayKey(tg, 1), '블랙프라이데이');
+      var w24 = wdOf(md('12-24'));
+      if (w24 >= 1 && w24 <= 4) early(md('12-24'), '크리스마스이브');
+      obs('12-25', '크리스마스', 'Christmas Day');
+      if (wdOf((y + 1) + '-01-01') === 6) hol(md('12-31'), '새해 첫날 (연방 대체)', "New Year's Day " + (y + 1), '연방 대체공휴일 · 증시는 정상 개장', 'open');
+      return out;
+    }
+  };
+  window.__hcGen = function (c, y) { return GEN[c](y); };   // 시험용 (tests/xp_rule_test.py)
+  (function () {                                        // 공식 자료 다음 해부터 GEN_TO 까지 덧붙임
+    var add = [];
+    ORDER.forEach(function (c) {
+      for (var y = (UPTO[c] || +D.to.slice(0, 4)) + 1; y <= GEN_TO; y++) {
+        (GEN[c](y) || []).forEach(function (e) { e.c = c; e.t = true; e.gen = true; add.push(e); });
+      }
+    });
+    D.events = D.events.concat(add);
+  })();
+
   var firstKey = D.from + '-01';
-  var lastKey = (function () { var p = D.to.split('-'); var dt = new Date(+p[0], +p[1], 0); return toKey(dt); })();
+  var lastKey = GEN_TO + '-12-31';                      // 달력·만기 계산 끝 (공식 자료 + 규칙 계산)
 
   /* ── 날짜별 색인 ── */
   var byDay = {};
@@ -1253,11 +1458,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
   /* ── 선물·옵션 만기일: data.js expiry 규칙(그 달 몇째 무슨 요일) → 날짜, 그날 휴장이면 앞 거래일로 앞당김 ── */
   var XP = D.expiry || {};
-  var xpOn = { big: store.get('xpBig', true) !== false, mon: store.get('xpMon', false) === true };
+  if (store.get('xpV', 0) < 2) { store.set('xpBig', true); store.set('xpMon', true); store.set('xpV', 2); }   // 2026-12-17: 큰 만기 + 매달 만기 기본으로 켬 (한 번만)
+  var xpOn = { big: store.get('xpBig', true) !== false, mon: store.get('xpMon', true) !== false };
   var xpByDay = {};                                    // 'YYYY-MM-DD' → [{ c, big, r, from(앞당기기 전 날) }]
+  window.__hcXp = xpByDay;                             // 시험용 (tests/xp_rule_test.py)
   (function () {
     var y = +D.from.slice(0, 4), m = +D.from.slice(5, 7);
-    while (key(y, m, 1).slice(0, 7) <= D.to) {
+    while (key(y, m, 1) <= lastKey) {
       Object.keys(XP).forEach(function (c) {
         var r = XP[c], w1 = new Date(y, m - 1, 1).getDay();
         var k = key(y, m, 1 + (r.wd - w1 + 7) % 7 + (r.nth - 1) * 7), from = '';
@@ -1300,37 +1507,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     if (f.t) d.push('연준 잠정 일정');
     return { name: f.nd ? 'FOMC 전략 회의' : 'FOMC 금리 결정', alt: '연준', desc: d.join(' · '), tag: f.nd ? '결정 없음' : '금리 결정' };
   }
-
-  /* ── 시간대 (거래소 현지 날짜·시각) ── */
-  var TZ = { KR: 'Asia/Seoul', CN: 'Asia/Shanghai', JP: 'Asia/Tokyo', US: 'America/New_York' };
-  var MKT = (D.quotes && D.quotes.markets) || {};      // 휴장 달력 없는 시장(홍콩·대만·유럽 등): 시간대 · 정규장 시간만
-  Object.keys(MKT).forEach(function (c) { if (!TZ[c] && MKT[c] && MKT[c].tz) TZ[c] = MKT[c].tz; });
-  var fmtCache = {};
-  function partsIn(tz, t) {
-    var f = fmtCache[tz] || (fmtCache[tz] = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    var o = {};
-    f.formatToParts(new Date(t)).forEach(function (p) { o[p.type] = p.value; });
-    return { y: +o.year, m: +o.month, d: +o.day, h: (+o.hour) % 24, mi: +o.minute, s: +o.second,
-             key: o.year + '-' + o.month + '-' + o.day };
-  }
-  function localKey(c, t) { try { return partsIn(TZ[c], t).key; } catch (e) { return todayKey(); } }
-  function offsetMs(tz, t) { var p = partsIn(tz, t); return Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - Math.floor(t / 1000) * 1000; }
-  // 거래소 현지 날짜 + 'HH:MM' → 실제 시각(ms)
-  function instantAt(tz, k, hhmm) {
-    var a = k.split('-'), b = hhmm.split(':');
-    var wall = Date.UTC(+a[0], +a[1] - 1, +a[2], +b[0], +b[1]);
-    return wall - offsetMs(tz, wall - offsetMs(tz, wall));
-  }
-  function tzName(tz, t) {
-    try {
-      var ps = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date(t));
-      for (var i = 0; i < ps.length; i++) if (ps[i].type === 'timeZoneName') return ps[i].value;
-    } catch (e) {}
-    return '';
-  }
-  function addDayKey(k, n) { return toKey(addDays(fromKey(k), n)); }
 
   /* ── 정규장 시간 ── */
   function sessionOf(c, k) {
@@ -1606,7 +1782,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     var title = one ? e0.n : (gname ? gname.gn : e0.n);
     var orig = one ? (e0.o || '') : '';
     var desc;
-    if (one) desc = e0.d || '';
+    if (one) desc = (e0.d || '') + (e0.gen ? (e0.d ? ' · ' : '') + '규칙 계산 (공식 발표 전)' : '');
     else if (gname) desc = evs.map(function (e) { return e.n; }).join(' · ');
     else desc = evs.slice(1).map(function (e) { return mdw(e.s) + ' ' + e.n; }).join(' · ');
     // 종류 → 표시
@@ -1654,7 +1830,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     var mk = key(y, m, 1);
     if (mk < firstKey || mk > lastKey) {
       $('listCount').textContent = '';
-      $('list').innerHTML = '<div class="empty">데이터 범위(' + D.from.replace('-', '.') + ' ~ ' + D.to.replace('-', '.') + ') 밖입니다.</div>';
+      $('list').innerHTML = '<div class="empty">데이터 범위(' + D.from.replace('-', '.') + ' ~ ' + GEN_TO + '.12) 밖입니다.</div>';
       return;
     }
     var rows = monthRows(y, m);
@@ -1703,7 +1879,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
         var extra = '';
         if (c === 'JP' && ev.k === 'hol' && !isWeekend(dt) && typeof ev.dv === 'boolean') extra = ev.dv ? '닛케이 선물·옵션 휴일거래 있음' : '파생 휴일거래 없음';
         if (c === 'US' && isClosure(ev) && !isWeekend(dt)) extra = '한국시간 이날 밤 정규장 없음';
-        var d = [ev.d, extra].filter(Boolean).join(' · ');
+        var d = [ev.d, extra, ev.gen ? '규칙 계산 · 공식 발표 전' : ''].filter(Boolean).join(' · ');
         rows.push('<div class="t-row">' + chip(c, cc) + '<div><span class="t-name">' + esc(ev.n) + '</span>' +
           (ev.o ? '<span class="t-orig" lang="' + LANG[c] + '">' + esc(ev.o) + '</span>' : '') +
           (d ? '<div class="t-desc">' + esc(d) + '</div>' : '') + '</div><span class="tag ' + st[0] + '">' + st[1] + '</span></div>');
@@ -1939,7 +2115,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     $('optNews').checked = !!news.on;
     $('optNewsTr').checked = !!tr.on; $('optNewsTrO').checked = !!tr.orig; trUi();
     $('optAuto').checked = !!hostState.autostart;
-    $('notes').innerHTML = ['데이터 기준일 ' + D.updated + ' · 범위 ' + D.from.replace('-', '.') + ' ~ ' + D.to.replace('-', '.')].concat(D.notes)
+    var ups = {}; ORDER.forEach(function (c) { var u = UPTO[c] || +D.to.slice(0, 4); (ups[u] = ups[u] || []).push(D.countries[c].name); });
+    var upTxt = Object.keys(ups).sort().map(function (u) { return ups[u].join('·') + ' ~' + u; }).join(' · ');
+    $('notes').innerHTML = ['데이터 기준일 ' + D.updated + ' · 공식 자료 ' + upTxt + ' · 그 뒤 ' + GEN_TO + '년까지는 규칙으로 계산한 예정일 (해마다 자동으로 이어짐)'].concat(D.notes)
       .map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('');
     $('sources').innerHTML = D.sources.map(function (s) { return '<div><b>' + esc(s[0]) + '</b>' + esc(s[1]) + '</div>'; }).join('');
   }
