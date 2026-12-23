@@ -1974,7 +1974,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
         var yes = wkHol.every(function (e) { return e.dv === true; });
         var no = wkHol.every(function (e) { return e.dv === false; });
         if (yes) dv = '닛케이 선물 휴일거래 있음';
-        else if (no && wkHol.some(function (e) { return e.o !== '元日'; })) dv = '파생 휴일거래 없음';
+        else if (no && wkHol.some(function (e) { return e.o !== '元日'; })) {
+          var why = wkHol.filter(function (e) { return e.dvn; })[0];   // 거래소 작업 등 까닭이 있으면 붙임
+          dv = '파생 휴일거래 없음' + (why ? ' — ' + why.dvn : '');
+        }
       }
     }
     return { title: title, orig: orig, desc: desc, tag: tag, chip: chipCls, dv: dv };
@@ -2038,9 +2041,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
         else if (ev.k === 'early') st = ['part', '조기폐장'];
         else if (ev.k === 'time') st = ['part', '시간 변경'];
         else st = ['open', '정상 개장'];
+        if (ev.t && !isClosure(ev)) st = [st[0], st[1] + ' · 예정'];     // 시간 변경 등도 공식 발표 전이면 '예정'
         var cc = isClosure(ev) ? (isWeekend(dt) ? 'weekend' : (ev.t ? 'tent' : 'closed')) : CHIP[ev.k] || 'open';
         var extra = '';
-        if (c === 'JP' && ev.k === 'hol' && !isWeekend(dt) && typeof ev.dv === 'boolean') extra = ev.dv ? '닛케이 선물·옵션 휴일거래 있음' : '파생 휴일거래 없음';
+        if (c === 'JP' && ev.k === 'hol' && !isWeekend(dt) && typeof ev.dv === 'boolean') extra = ev.dv ? '닛케이 선물·옵션 휴일거래 있음' : '파생 휴일거래 없음' + (ev.dvn ? ' — ' + ev.dvn : '');
         if (c === 'US' && isClosure(ev) && !isWeekend(dt)) extra = '한국시간 이날 밤 정규장 없음';
         var d = [ev.d, extra, ev.gen ? '규칙 계산 · 공식 발표 전' : ''].filter(Boolean).join(' · ');
         rows.push('<div class="t-row">' + chip(c, cc) + '<div><span class="t-name">' + esc(ev.n) + '</span>' +
