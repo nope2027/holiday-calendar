@@ -232,6 +232,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .fm::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .fm.nd { color: var(--muted); font-weight: 700; }
 .fm.nd::before { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+.fm[data-c="KR"] { color: color-mix(in srgb, var(--kr) 72%, var(--text)); }   /* 금통위 */
+.fm[data-c="JP"] { color: color-mix(in srgb, var(--jp) 72%, var(--text)); }   /* BOJ */
 .chip.fomc { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 55%, transparent); color: color-mix(in srgb, var(--cc) 72%, var(--text)); }
 
 /* ── 달력 ── */
@@ -345,6 +347,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tag.tent { color: var(--muted); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .tag.xp { color: var(--xp); background: color-mix(in srgb, var(--xp) 13%, transparent); }
 .tag.fomc { color: color-mix(in srgb, var(--us) 72%, var(--text)); background: color-mix(in srgb, var(--us) 13%, transparent); }
+.tag.fomc.cb-KR { color: color-mix(in srgb, var(--kr) 72%, var(--text)); background: color-mix(in srgb, var(--kr) 13%, transparent); }
+.tag.fomc.cb-JP { color: color-mix(in srgb, var(--jp) 72%, var(--text)); background: color-mix(in srgb, var(--jp) 13%, transparent); }
 .tag.fomc.nd { color: var(--muted); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .empty { padding: 18px 6px; color: var(--muted); font-size: 13px; }
 
@@ -1148,12 +1152,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
         <div class="seg" id="optCountries"></div>
       </section>
       <section>
-        <h4>달력 일정 (선물·옵션 만기 · FOMC)</h4>
+        <h4>달력 일정 (선물·옵션 만기 · 금리 결정)</h4>
         <label class="switch">큰 만기 (3·6·9·12월) <input type="checkbox" id="optXpBig"></label>
         <label class="switch">매달 만기 (한 둘째 목 · 일 둘째 금 · 미 셋째 금) <input type="checkbox" id="optXpMon"></label>
-        <label class="switch">FOMC 금리 결정일 <input type="checkbox" id="optFomc"></label>
+        <label class="switch">FOMC 금리 결정일 (미국 연준) <input type="checkbox" id="optFomc"></label>
+        <label class="switch">금통위 금리 결정일 (한국은행) <input type="checkbox" id="optBok"></label>
+        <label class="switch">BOJ 금리 결정일 (일본은행) <input type="checkbox" id="optBoj"></label>
         <p class="hint">한국 코스피200 = 둘째 목요일 (3·6·9·12월은 선물·옵션 동시만기) · 일본 닛케이225 SQ = 둘째 금요일 (3·6·9·12월 메이저 SQ) · 미국 = 셋째 금요일 (3·6·9·12월 쿼드러플 위칭). 해마다 자동으로 계산하고, 그날이 휴장(예정 포함)이면 앞 거래일로 앞당겨 표시합니다. 위 '표시할 나라'에서 끈 나라는 안 보입니다.</p>
         <p class="hint">FOMC = 미국 연준 회의 둘째 날(미국 날짜)에 '● FOMC'. 결과 발표 14:00 ET = 한국 다음 날 새벽 3시(미국 서머타임)·4시. 날짜에 마우스를 올리면 한국 시각·점도표 여부가 나옵니다.</p>
+        <p class="hint">금통위 = 한국은행 통화정책방향 결정회의 날 '● 금통위' — 결과는 보통 오전 9시 50분쯤, 2·5·8·11월은 경제전망·점도표 함께. BOJ = 일본은행 금융정책결정회의 둘째 날 '● BOJ' — 결과는 회의 끝나는 대로(시각 미정, 보통 낮 12시 전후), 총재 기자회견 15:30, 1·4·7·10월은 전망 보고서 함께. 일본 시각 = 한국 시각.</p>
       </section>
       <section data-host-block>
         <h4>글자 크기 <span id="zoomNow" style="font-weight:600"></span></h4>
@@ -1613,13 +1620,41 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     return { name: x.big ? r.bn : r.mn, alt: (x.big ? r.bo : r.mo) || '', desc: d.join(' · '), tag: x.big ? '큰 만기' : '월 만기' };
   }
 
-  /* ── FOMC: data.js fomc — 회의 둘째 날(결정일, 미국 날짜)에 표시, 결과 14:00 ET ── */
-  var fomcOn = store.get('fomc', true) !== false;
-  var fomcByDay = {};
-  (D.fomc || []).forEach(function (f) { if (f && f.e) fomcByDay[f.e] = f; });
-  function fomcOf(k) { return fomcOn ? fomcByDay[k] || null : null; }
+  /* ── 금리 결정 회의 (data.js bok · boj · fomc): 결정일 칸에 작게 '● 금통위' · '● BOJ' · '● FOMC' ──
+     금통위 = 회의 날 · 결과 보통 오전 9시 50분쯤 / BOJ = 둘째 날 · 결과 시각 미정(보통 낮 12시 전후) · 총재 회견 15:30 /
+     FOMC = 둘째 날(미국 날짜) · 결과 14:00 ET. 설정에서 따로 켜고 끔(hc.bok · hc.boj · hc.fomc), '표시할 나라'와는 따로 */
+  var CB = [
+    { c: 'KR', k: 'bok', cell: '금통위' },
+    { c: 'JP', k: 'boj', cell: 'BOJ' },
+    { c: 'US', k: 'fomc', cell: 'FOMC' }
+  ];
+  var cbOn = {}, cbByDay = {};
+  CB.forEach(function (b) {
+    cbOn[b.k] = store.get(b.k, true) !== false;
+    (D[b.k] || []).forEach(function (f) { if (f && f.e) (cbByDay[f.e] = cbByDay[f.e] || []).push({ b: b, f: f }); });
+  });
+  function cbOf(k) { return (cbByDay[k] || []).filter(function (x) { return cbOn[x.b.k]; }); }
+  function mtgSpan(f) {
+    var a = fromKey(f.s || f.e), b = fromKey(f.e);
+    return '회의 ' + (a.getMonth() + 1) + '/' + a.getDate() + '~' + (a.getMonth() === b.getMonth() ? '' : (b.getMonth() + 1) + '/') + b.getDate();
+  }
+  function cbInfo(x) {
+    var f = x.f, d = [];
+    if (x.b.k === 'fomc') return fomcInfo(f);
+    if (x.b.k === 'bok') {
+      d.push('결과 보통 오전 9시 50분쯤', '이어서 총재 기자간담회');
+      if (f.op) d.push('경제전망·점도표 함께');
+      if (f.t) d.push('잠정 일정');
+      return { name: '금통위 금리 결정', alt: '한국은행', desc: d.join(' · '), tag: '금리 결정' };
+    }
+    d.push('결과는 회의 끝나는 대로 (보통 낮 12시 전후 · 시각 미정)', '총재 기자회견 15:30 (한국 시각 같음)');
+    if (f.op) d.push('전망 보고서 함께');
+    if (f.s && f.s !== f.e) d.push(mtgSpan(f));
+    if (f.t) d.push('잠정 일정');
+    return { name: 'BOJ 금리 결정', alt: '日銀 金融政策決定会合', desc: d.join(' · '), tag: '금리 결정' };
+  }
   function fomcInfo(f) {
-    var d = [], a = fromKey(f.s || f.e), b = fromKey(f.e);
+    var d = [];
     if (f.nd) d.push('금리 결정 없음 — 통화정책 전략만 논의');
     else {
       var kt = function (hm) { var p = partsIn(TZ.KR, instantAt(TZ.US, f.e, hm)); return { d: mdw(p.key), t: pad(p.h) + ':' + pad(p.mi) }; };
@@ -1627,7 +1662,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
       catch (e) { d.push('결과 발표 14:00 ET', '의장 기자회견 14:30 ET'); }
       if (f.sep) d.push('점도표(경제전망) 함께');
     }
-    d.push('회의 ' + (a.getMonth() + 1) + '/' + a.getDate() + '~' + (a.getMonth() === b.getMonth() ? '' : (b.getMonth() + 1) + '/') + b.getDate());
+    d.push(mtgSpan(f));
     if (f.t) d.push('연준 잠정 일정');
     return { name: f.nd ? 'FOMC 전략 회의' : 'FOMC 금리 결정', alt: '연준', desc: d.join(' · '), tag: f.nd ? '결정 없음' : '금리 결정' };
   }
@@ -1892,8 +1927,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
           return '<i class="xp ' + (x.big ? 'big' : 'mon') + '" data-c="' + x.c + '">' + D.countries[x.c].short + ' ' + esc(x.r.cell) + '</i>';
         }).join('');
       }
-      var fo = inMonth && fomcOf(k);
-      if (fo) chips += '<i class="fm' + (fo.nd ? ' nd' : '') + '">FOMC</i>';
+      if (inMonth) chips += cbOf(k).map(function (x) {             // 금리 결정 '● 금통위' · '● BOJ' · '● FOMC'
+        return '<i class="fm' + (x.f.nd ? ' nd' : '') + '" data-c="' + x.b.c + '">' + x.b.cell + '</i>';
+      }).join('');
       if (inMonth) chips += repsOn(k).map(function (r) { return repPill(r, k); }).join('');   // 반복 일정 '☐ 수업'
       html += '<div class="' + cls.join(' ') + '" data-k="' + k + '"' + (inMonth ? '' : ' data-out="1"') + '>' +
         '<span class="n num">' + dt.getDate() + '</span>' +
@@ -1919,8 +1955,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     for (var d = 1, n = new Date(y, m, 0).getDate(); d <= n; d++) {      // 선물·옵션 만기 (날마다 한 줄)
       var xk = key(y, m, d);
       xpOf(xk).forEach(function (x) { rows.push({ c: x.c, xp: x, evs: [], days: [xk] }); });
-      var xf = fomcOf(xk);
-      if (xf) rows.push({ c: 'US', fomc: xf, evs: [], days: [xk] });
+      cbOf(xk).forEach(function (x) { rows.push({ c: x.b.c, cb: x, evs: [], days: [xk] }); });   // 금리 결정
       var xm = memoOf(xk);
       if (xm) rows.push({ c: 'ME', memo: xm, evs: [], days: [xk] });
     }
@@ -1937,7 +1972,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
                tag: ['rep', '반복'], chip: 'me', dv: '' };
     }
     if (r.xp) { var f = xpInfo(r.xp, r.s); return { title: f.name, orig: f.alt, desc: f.desc, tag: ['xp', f.tag], chip: 'xp', dv: '' }; }
-    if (r.fomc) { var g = fomcInfo(r.fomc); return { title: g.name, orig: g.alt, desc: g.desc, tag: ['fomc' + (r.fomc.nd ? ' nd' : ''), g.tag], chip: 'fomc', dv: '' }; }
+    if (r.cb) { var g = cbInfo(r.cb); return { title: g.name, orig: g.alt, desc: g.desc, tag: ['fomc cb-' + r.cb.b.c + (r.cb.f.nd ? ' nd' : ''), g.tag], chip: 'fomc', dv: '' }; }
     var evs = r.evs, one = evs.length === 1, e0 = evs[0];
     var gname = evs.filter(function (e) { return e.gn; })[0];
     var title = one ? e0.n : (gname ? gname.gn : e0.n);
@@ -1999,7 +2034,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
       return;
     }
     var rows = monthRows(y, m);
-    $('listTitle').textContent = m + '월 휴장 · 휴일' + (rows.some(function (r) { return r.xp; }) ? ' · 만기' : '') + (rows.some(function (r) { return r.fomc; }) ? ' · FOMC' : '') +
+    $('listTitle').textContent = m + '월 휴장 · 휴일' + (rows.some(function (r) { return r.xp; }) ? ' · 만기' : '') + (rows.some(function (r) { return r.cb; }) ? ' · 금리 결정' : '') +
       (rows.some(function (r) { return r.c === 'ME'; }) ? ' · 일정' : '');
     $('listCount').textContent = rows.length ? rows.length + '건' : '';
     if (!rows.length) { $('list').innerHTML = '<div class="empty">이번 달은 휴장·휴일이 없습니다.</div>'; return; }
@@ -2058,12 +2093,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
         (f.alt ? '<span class="t-orig" lang="' + LANG[x.c] + '">' + esc(f.alt) + '</span>' : '') +
         '<div class="t-desc">' + esc(f.desc) + '</div></div><span class="tag xp">' + f.tag + '</span></div>');
     });
-    var fo = fomcOf(k);
-    if (fo) {
-      var fi = fomcInfo(fo);
-      rows.push('<div class="t-row">' + chip('US', 'fomc') + '<div><span class="t-name">' + esc(fi.name) + '</span><span class="t-orig">' + esc(fi.alt) + '</span>' +
-        '<div class="t-desc">' + esc(fi.desc) + '</div></div><span class="tag fomc' + (fo.nd ? ' nd' : '') + '">' + fi.tag + '</span></div>');
-    }
+    cbOf(k).forEach(function (x) {                     // 금리 결정 (금통위 · BOJ · FOMC)
+      var fi = cbInfo(x);
+      rows.push('<div class="t-row">' + chip(x.b.c, 'fomc') + '<div><span class="t-name">' + esc(fi.name) + '</span><span class="t-orig"' + (x.b.c === 'JP' ? ' lang="ja"' : '') + '>' + esc(fi.alt) + '</span>' +
+        '<div class="t-desc">' + esc(fi.desc) + '</div></div><span class="tag fomc cb-' + x.b.c + (x.f.nd ? ' nd' : '') + '">' + fi.tag + '</span></div>');
+    });
     var rOn = repsOn(k);
     rOn.forEach(function (r) {                         // 반복 일정: 체크 · 쉼(휴강) · 고치기
       var st = repSt(r, k), mo = repMonth(r, dt.getFullYear(), dt.getMonth() + 1);
@@ -2422,7 +2456,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     $('optTheme').innerHTML = THEMES.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (theme === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('');
     $('optPin').checked = !!hostState.pin;
     $('optClock').checked = !!clockOn;
-    $('optXpBig').checked = xpOn.big; $('optXpMon').checked = xpOn.mon; $('optFomc').checked = fomcOn; $('optNext').checked = nextOn;
+    $('optXpBig').checked = xpOn.big; $('optXpMon').checked = xpOn.mon; $('optFomc').checked = cbOn.fomc; $('optBok').checked = cbOn.bok; $('optBoj').checked = cbOn.boj; $('optNext').checked = nextOn;
     $('optQuotes').checked = !!qOn;
     $('optNews').checked = !!news.on;
     $('optNewsTr').checked = !!tr.on; $('optNewsTrO').checked = !!tr.orig; trUi();
@@ -2466,7 +2500,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   $('optClock').onchange = function () { clockOn = this.checked; store.set('clock', clockOn); applyClock(); };
   $('optXpBig').onchange = function () { xpOn.big = this.checked; store.set('xpBig', xpOn.big); renderGrid(); renderList(); };
   $('optXpMon').onchange = function () { xpOn.mon = this.checked; store.set('xpMon', xpOn.mon); renderGrid(); renderList(); };
-  $('optFomc').onchange = function () { fomcOn = this.checked; store.set('fomc', fomcOn); renderGrid(); renderList(); };
+  CB.forEach(function (b) {                            // 금리 결정 켜고 끄기 (optBok · optBoj · optFomc)
+    $('opt' + b.k.charAt(0).toUpperCase() + b.k.slice(1)).onchange = function () { cbOn[b.k] = this.checked; store.set(b.k, cbOn[b.k]); renderGrid(); renderList(); };
+  });
   $('optQuotes').onchange = function () { qOn = this.checked; store.set('quotes', qOn); applyQuotes(!!host); };
   $('optQEdit').onclick = function () {
     closeSheet();
