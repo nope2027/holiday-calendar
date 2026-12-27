@@ -273,7 +273,10 @@ async function fin() {
   const h = await get(BASE.odart + '/disclosureinfo/fnltt/dwld/list.do'), Q = { FQ: 1, HY: 2, TQ: 3, FY: 4 }, F = [...h.matchAll(/download_ext002\('(\d{4})',\s*'(FQ|HY|TQ|FY)',\s*'(BS|PL)',\s*'(\d{4}_[1-4]Q_(?:BS|PL)_\d{14}\.zip)'\)/g)].map(m => ({ n: +m[1] * 4 + Q[m[2]], k: m[3], f: m[4] })).sort((a, b) => b.n - a.n);
   const PL = F.filter(x => x.k === 'PL').slice(0, 8), BS = F.filter(x => x.k === 'BS').slice(0, 2), src = [...PL, ...BS].map(x => x.f); if (PL.length < 8 || BS.length < 2) throw new Error('재무정보 목록이 비었음 ' + PL.length + '·' + BS.length);
   const old = read('fin/meta'); if (old && old.v === FIN_V && String(old.src) === String(src)) return '그대로 ' + old.n + '곳';
-  const C = {}; for (const x of [...PL, ...BS]) finRead(await get(BASE.odart + '/cmm/downloadFnlttZip.do?fl_nm=' + x.f, GAP * 2, true), x.k === 'BS', C);
+  const C = {}; for (const x of [...PL, ...BS]) {
+    const z = await get(BASE.odart + '/cmm/downloadFnlttZip.do?fl_nm=' + x.f, GAP * 2, true); if (z.length < 100 || z.readUInt32LE(0) !== 0x04034b50) throw new Error('재무정보 ' + x.f + ' 이 zip 이 아님 ' + z.length + ': ' + text(z.toString('utf8', 0, 3000)).slice(0, 110));
+    finRead(z, x.k === 'BS', C);
+  }
   const O = Array.from({ length: FIN_N }, () => ({})); let n = 0, e = ''; for (const c of Object.keys(C).sort()) { const r = finOne(C[c]); if (r) { O[finShard(c)][c] = r; n++; if (r.e > e) e = r.e; } }
   if (n < +(process.env.FIN_MIN || 2000)) throw new Error('재무정보 회사 ' + n); fs.mkdirSync(path.join(OUT, 'fin'), { recursive: true }); O.forEach((m, i) => write('fin/' + i, { t: NOW, m })); write('fin/meta', { t: NOW, v: FIN_V, n, e, src }); return n + '곳 · ' + e + '까지';
 }
