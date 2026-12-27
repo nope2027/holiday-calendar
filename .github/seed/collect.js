@@ -49,6 +49,7 @@ function span(L, rev) {                          // [[시작, 끝, 값]…] → 
   }
   return { q, y };
 }
+const own = F => { const P = {}; for (const x of F) if (!(P[x.accn] >= x.end)) P[x.accn] = x.end; return F.filter(x => { const g = (T(P[x.accn]) - T(x.end)) / DAY; return g < 6 || Math.abs(g - 365) < 12 || (/^(10-K|20-F|40-F)/.test(x.form) && (T(x.end) - T(x.start)) / DAY > 340); }); };      // 보고서마다 '이번 기간'과 '작년 같은 기간'만 믿음 (다른 기간이 적혀 있으면 잘못 단 것)
 const near = (m, p) => m[p] || m[p - 1] || m[p + 1];
 function usOne(V, eq) {                          // V = { 개념: [[시작, 끝, 값]…] }, eq = [끝, 자본]
   const S = {}; for (const k in V) S[k] = span(V[k], REV.includes(k)); const Lq = Math.max(0, ...INC.flatMap(k => Object.keys((S[k] || { q: {} }).q).map(Number))); if (!Lq || ym(Lq) < ym(new Date().getUTCFullYear() * 12 + new Date().getUTCMonth() - 9)) return null;
@@ -60,11 +61,12 @@ function usOne(V, eq) {                          // V = { 개념: [[시작, 끝,
   const row = X => { const a = []; for (let i = 0; i < 9; i++) { const x = near(X.q, Lq - 3 * i); a.push(x ? uk(x.v) : null); } while (a.length && a[a.length - 1] == null) a.pop(); return a; };
   const Y = Object.keys(N.y).map(Number).sort((a, b) => b - a).slice(0, 4), fy = Y[0] ?? null, g = fy == null ? 0 : ((Lq - fy) % 12 + 12) % 12, q0 = fy == null ? 4 : g === 0 ? 4 : Math.round(g / 3) || 4, sum = (X, n) => { let t = 0; for (let i = 0; i < n; i++) { const x = near(X.q, Lq - 3 * i); if (!x) return null; t += x.v; } return uk(t); };
   const v = (X, p) => { const x = near(X.y, p); return x ? uk(x.v) : null; }, d = [sum(R, q0), sum(O, q0), sum(N, q0)];
-  return { e: ym(Lq), q: q0, c: 1, u: 'USD', r: row(R), o: row(O), n: row(N), y: Y.map(p => [ym(p), v(R, p), v(O, p), v(N, p), v(N, p)]), d: [...d, d[2]], t: sum(N, 4), b: eq ? [ym(ymOf(eq[0])), uk(eq[1]), uk(eq[1]), null] : null };
+  const dup = X => { const v = [...Object.values(X.q), ...Object.values(X.y)].filter(x => x.s && x.v).map(x => x.v); return new Set(v).size < v.length; };      // 다른 기간인데 값이 똑같음 = 회사가 기간을 잘못 단 것일 수 있음 (H&R 블록·컴포트시스템스)
+  const out = { e: ym(Lq), q: q0, c: 1, u: 'USD', r: row(R), o: row(O), n: row(N), y: Y.map(p => [ym(p), v(R, p), v(O, p), v(N, p), v(N, p)]), d: [...d, d[2]], t: sum(N, 4), b: eq ? [ym(ymOf(eq[0])), uk(eq[1]), uk(eq[1]), null] : null }; if (dup(N) || dup(R) || dup(O)) Object.defineProperty(out, 'dup', { value: true }); return out;
 }
 const hole = r => { const h = a => a.length && [0, 1, 2, 3, 4].some(i => a[i] == null); return h(r.n) || !r.n.length || h(r.r) || r.t == null; };
 function odd(r) {                                // 회사별 자료로 다시 볼 곳: 빈 분기 · 1년치가 분기 합과 자릿수가 다름(주총 자료 DEF 14A 에 단위를 잘못 단 값이 섞임)
-  if (!r) return false; if (hole(r) || (r.o.length && [0, 1, 2, 3, 4].some(i => r.o[i] == null)) || r.r.some(v => v < 0)) return true;
+  if (!r) return false; if (r.dup || hole(r) || (r.o.length && [0, 1, 2, 3, 4].some(i => r.o[i] == null)) || r.r.some(v => v < 0)) return true;
   const pm = e => +e.slice(0, 4) * 12 + +e.slice(5) - 1, ny = r.y.map(y => Math.abs(y[3] ?? NaN)).filter(v => v >= 0).sort((a, b) => a - b), my = ny[ny.length >> 1] || 0;
   return r.y.some(y => {
     if (y[3] != null && my > 0.05 && Math.abs(y[3]) < my * 0.002) return true; const i = Math.round((pm(r.e) - pm(y[0])) / 3), s3 = a => [1, 2, 3].map(j => a[i + j]).reduce((m, v) => (m == null || v == null ? null : m + v), 0), a = s3(r.r), b = s3(r.n);
@@ -81,7 +83,7 @@ HC.us = async names => {
   let fx = 0, at = 0; const one = async () => { while (at < bad.length) {                                                       // 이상한 회사만 회사별 자료로 다시 — 정기보고서(10-K·10-Q)에 적힌 값만. 두 줄로 나눠 받음 (SEC 한도 초당 10번)
     const [c, tk] = bad[at++], V = {}; for (const k of [...REV.filter(k => (D[c] || {})[k]), OP, ...INC]) for (const cc of [OLD[tk], c].filter(Boolean)) {
       if ((k === OP || k === INC[1]) && !(D[c] || {})[k]) continue; HC.st = '다시 ' + at + '/' + bad.length + ' ' + tk; const j = await sec('companyconcept/CIK' + String(cc).padStart(10, '0') + '/us-gaap/' + k + '.json'); await nap(110);
-      for (const x of (j && j.units && j.units.USD) || []) if (x.start && x.end >= from && /^(10-|20-F|40-F)/.test(x.form)) (V[k] ||= []).push([x.start, x.end, x.val, x.filed]);
+      for (const x of own(((j && j.units && j.units.USD) || []).filter(x => x.start && /^(10-|20-F|40-F)/.test(x.form)))) if (x.end >= from) (V[k] ||= []).push([x.start, x.end, x.val, x.filed]);
     }
     for (const k in V) V[k].sort((a, b) => (a[3] < b[3] ? -1 : 1)); const r = usOne(V, E[c]), w = x => (x ? [x.r, x.o, x.n].reduce((m, a) => m + a.slice(0, 5).filter(v => v != null).length, 0) + (x.t != null ? 1 : 0) : 0); if (r && (!M[tk] || (w(r) >= w(M[tk]) && r.e >= M[tk].e))) { M[tk] = r; fx++; }
   } }; await Promise.all([one(), one()]);
@@ -95,5 +97,5 @@ HC.cn = async () => {
   for (const [cid, I] of K.CN_Q) { HC.st = '중국 ' + Object.values(I)[0]; const j = await (await fetch('/dg/website/publicrelease/web/external/stream/esData', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cid, indicatorIds: Object.keys(I), daCatalogId: '', das: [{ text: '全国', value: '000000000000' }], showType: '1', dts: [m(n - 26) + '-' + m(n)], rootId: 'fc982599aa684be7969d7b90b1bd0e84' }) })).json(); for (const x of j.data || []) for (const v of x.values || []) if (I[v._id] && v.value !== '' && v.value != null && isFinite(+v.value)) R.push([I[v._id], x.code.slice(0, 4) + '-' + x.code.slice(4, 6), +v.value]); await nap(400); }
   return [['cnstat.json', JSON.stringify(K.cnBuild(R, Date.now()))]];
 };
-Object.assign(HC, { span, usOne, odd, hole, unz, core, pack });
+Object.assign(HC, { span, usOne, odd, hole, unz, core, pack, own });
 })();
