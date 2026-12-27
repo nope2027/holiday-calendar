@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="hc-v" content="2026-12-27c">
+<meta name="hc-v" content="2026-12-27d">
 <script>
 /* 위젯 자동 업데이트의 첫 단계 — 저절로 받아 둔 새 화면(hc.upHtml)이 설치된 파일보다 새것이면 그것으로 엶.
    두 번 이어서 실패하거나 12초 안에 제대로 안 뜨면 버리고 설치된 파일로 돌아감. 받는 쪽은 아래 '자동 업데이트' */
@@ -1089,7 +1089,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .iv-tbl td small { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 6px; }
 .iv-tbl td.l, .iv-tbl th.l { text-align: left; }
 .iv-tbl td.wr { white-space: normal; min-width: 150px; text-align: left; font-size: 13px; color: var(--text2); }
-.iv-tbl td .up { color: var(--q-up); } .iv-tbl td .dn { color: var(--q-dn); }
+.iv-tbl td .hotx { color: var(--warn); } .iv-tbl td .up { color: var(--q-up); } .iv-tbl td .dn { color: var(--q-dn); }
 @container (max-width: 640px) { .iv-tbl .opt { display: none; } .iv-tbl { font-size: 14px; } .iv-tbl td:not(.wr) > small { display: block; margin-left: 0; } }
 .iv-pos { position: relative; display: inline-block; vertical-align: middle; width: 74px; height: 5px; border-radius: 3px; background: var(--bg3); }
 .iv-pos i { position: absolute; top: -3px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
@@ -1181,7 +1181,7 @@ a.iv-co { display: inline-flex; align-items: center; }
       <button class="icon" id="next" title="다음 달 (→ · 달력 위에서 휠 아래로)" aria-label="다음 달"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
       <button class="today-btn" id="todayBtn" title="이번 달로 (Home)">오늘</button>
       <button class="today-btn hm-open" id="hmBtn" title="히트맵 — 한국·미국·일본 대표 종목을 시가총액(크기)·오늘 등락률(색)로 한눈에"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="10" height="10" rx="1.5"/><rect x="15.5" y="3.5" width="5" height="10" rx="1.5"/><rect x="3.5" y="15.5" width="6" height="5" rx="1.5"/><rect x="11.5" y="15.5" width="9" height="5" rx="1.5"/></svg><span>히트맵</span></button>
-      <button class="today-btn hm-open" id="ivBtn" title="투자 정보 — 주주우대(한국·일본) · 공모주 · 배당 · 지분 변동 · 경제 지표 · 종목 검색 · 관심 기업"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-6M9 20V9.5M14 20v-4.5"/><circle cx="16" cy="8" r="4.2"/><path d="M19.1 11.1L22 14"/></svg><span>투자 정보</span></button>
+      <button class="today-btn hm-open" id="ivBtn" title="투자 정보 — 순위·검색 · 실적 발표 · 경제 지표 · 지분 변동 · 관심 기업 · 공모주 · 배당 · 주주우대"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-6M9 20V9.5M14 20v-4.5"/><circle cx="16" cy="8" r="4.2"/><path d="M19.1 11.1L22 14"/></svg><span>투자 정보</span></button>
     </div>
     <div class="win">
       <button class="icon" id="pinBtn" data-host-only title="항상 위에 표시" aria-label="항상 위에 표시"><svg viewBox="0 0 24 24"><path d="M12 16v6"/><path d="M8.5 3.5h7l-1 5.5 3 3.5v1.5h-11V12.5l3-3.5z"/></svg></button>
@@ -1408,7 +1408,7 @@ a.iv-co { display: inline-flex; align-items: center; }
 
 <script src="data.js"></script>
 <script>/* 새 화면이 브라우저에 남은 옛 data.js(최대 10분)와 만나면 새것을 바로 받음 — 판 번호는 data.js 의 ver 와 같게 */
-if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) document.write('<script src="data.js?v=2026-12-27c"><\/script>');</script>
+if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27d')) document.write('<script src="data.js?v=2026-12-27d"><\/script>');</script>
 <script>
 (function () {
   'use strict';
@@ -4628,11 +4628,13 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
   }
   function dvClose(viaPop) {
     if (!dv.b) return;
-    var b = dv.b;
+    var b = dv.b, re = dv.fromIv; dv.fromIv = false;
     dv.b = null; $('dv').hidden = true;
     clearInterval(dv.refT); dv.refT = null; clearTimeout(dv.tick); dv.tick = 0; dv.drag = null; dv.touching = false;
-    if (!viaPop && dv.pushed) { dv.skipPop = true; try { history.back(); } catch (e) {} }
+    if (re && !viaPop) iv.pushed = dv.pushed;
+    else if (!viaPop && dv.pushed) { dv.skipPop = true; try { history.back(); } catch (e) {} }
     dv.pushed = false;
+    if (re) { ivOpen('find'); $('ivBody').scrollTop = dv.ivTop || 0; return; }
     var back = dv.back && document.contains(dv.back) ? dv.back : $('qBody').querySelector('.q-row[data-b="' + b + '"]');
     if (back && back.focus) { try { back.focus({ preventScroll: true }); } catch (e) {} }
   }
@@ -5920,7 +5922,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
   var IV_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
   function ivOne(k, def, list) { var v = store.get(k, def); return list.indexOf(v) >= 0 ? v : def; }
   var iv = { on: false, px: {}, at: {}, T: null, dart: {}, dartAt: {}, free: {}, freeAt: {}, ek: 'next', back: null, pushed: false, skipPop: false, q: '', pick: '', sec: '', own: 'all', sort2: 'amt', ids: [],
-             tab: ivOne('ivTab', 'find', IV_TABS.map(function (t) { return t[0]; })), pc: ivOne('ivPc', 'KR', ['KR', 'JP']), ec: ivOne('ivEc', 'KR', ['KR', 'JP', 'US']), er: ivOne('ivEr', 'KR', ['KR', 'US']), ea: ivOne('ivEa', 'top', ['top', 'all']),
+             tab: ivOne('ivTab', 'find', IV_TABS.map(function (t) { return t[0]; })), pc: ivOne('ivPc', 'KR', ['KR', 'JP']), ec: ivOne('ivEc', 'KR', ['KR', 'JP', 'US']), er: ivOne('ivEr', 'KR', ['KR', 'JP', 'US']), ea: ivOne('ivEa', 'top', ['top', 'all']),
              ps: ivOne('ivPs', 'cut', ['cut', 'min', 'yld']), fav: store.get('ivFav', []), names: store.get('ivNames', {}) };
   if (!Array.isArray(iv.fav)) iv.fav = [];
   if (!iv.names || typeof iv.names !== 'object') iv.names = {};
@@ -6031,7 +6033,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
   function ivChips(attr, list, cur, lab) {
     return '<div class="iv-chips" role="group" aria-label="' + lab + '">' + list.map(function (x) { return '<button data-' + attr + '="' + esc(x[0]) + '" class="' + (x[0] === cur ? 'on' : '') + '" aria-pressed="' + (x[0] === cur) + '">' + esc(x[1]) + (x[2] != null ? '<small>' + x[2] + '</small>' : '') + '</button>'; }).join('') + '</div>';
   }
-  var IV_EV = { o: '공식', b: '노무라증권', n: '기사', x: '미확인' };
+  var IV_EV = { o: '공식', n: '기사', x: '미확인' };
   function ivKeyD(k) { return +k.slice(0, 4) + '.' + +k.slice(5, 7) + '.' + +k.slice(8, 10); }
 
   /* 주주우대 */
@@ -6067,10 +6069,10 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
         '<div class="iv-tg">' + tg + '</div><div class="iv-hl">' + esc(x.h) + '</div>' +
         '<dl class="iv-dl">' + x.t.map(function (t) { return '<dt>' + esc(t[0]) + '</dt><dd>' + esc(t[1]) + '</dd>'; }).join('') + '</dl>' +
         '<dl class="iv-dl ln">' + D2 + '</dl>' + (x.x ? '<p class="iv-x">' + esc(x.x) + '</p>' : '') +
-        '<div class="iv-ft"><span>근거 ' + IV_EV[x.ev] + (x.at ? ' ' + ivKeyD(x.at) : '') + '</span>' + ivA(x.u || (jp ? IV.nomura + x.c : ''), '출처') + (x.u2 ? ivA(x.u2, '출처 2') : '') + '</div></article>';
+        '<div class="iv-ft"><span>근거 ' + IV_EV[x.ev] + (x.at ? ' ' + ivKeyD(x.at) : '') + '</span>' + ivA(x.u, '출처') + (x.u2 ? ivA(x.u2, '출처 2') : '') + '</div></article>';
     }).join('');
     return { bar: bar, ids: A.map(function (a) { return a.id; }), body: note + '<div class="iv-grid">' + h + '</div>',
-             src: '주주우대: 회사 공식 안내 · 노무라증권 우대 검색 · 기사 (확인 ' + ivKeyD(IV.checked) + ') — 회사가 언제든 바꾸거나 끝낼 수 있습니다. 시세: 텐센트 증권 (늦을 수 있음)' };
+             src: '주주우대: 회사 공식 안내 · 기사 (확인 ' + ivKeyD(IV.checked) + ') — 회사가 언제든 바꾸거나 끝낼 수 있습니다. 시세: 텐센트 증권 (늦을 수 있음)' };
   }
 
   /* DART 자료 (GitHub 작업이 모은 JSON) — undefined 받는 중 · null 없음 */
@@ -6177,7 +6179,9 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
   function ivEvNext(id) { var c = id.slice(0, 2), L = c === 'JP' ? null : ivEv(c), t = c === 'JP' ? '' : localKey(c, Date.now()); return L ? L.filter(function (x) { return !x.done && x.id === id && x.d >= t; })[0] || null : null; }
   function ivDn(k) { var n = Math.round((fromKey(k) - fromKey(todayKey())) / 864e5); return n === 0 ? '오늘' : n === 1 ? '내일' : n > 1 ? 'D-' + n : ''; }
   function ivEarn() {
-    var c = iv.er, E = ivEv(c), today = localKey(c, Date.now()), bar = ivSeg('er', [['KR', '한국'], ['US', '미국']], c, '나라'), sd = iv.free.earn && iv.free.earn.us && iv.free.earn.us.seed, src = '실적 발표일: ' + (c === 'KR' ? '금융감독원 DART 영업(잠정)실적 공시' : '미국 증권거래위원회(SEC) 8-K 공시') + (iv.free.earn ? ' (' + (c === 'US' && sd ? ivKeyD(sd) + ' 확인한 지난 발표일로 어림' : ivWhen(iv.free.earn.t) + ' 모음') + ')' : '') + ' — 투자 권유가 아닙니다.';
+    var c = iv.er, E = c === 'JP' ? null : ivEv(c), today = localKey(c, Date.now()), bar = ivSeg('er', [['KR', '한국'], ['JP', '일본'], ['US', '미국']], c, '나라'), sd = iv.free.earn && iv.free.earn.us && iv.free.earn.us.seed, src = '실적 발표일: ' + (c === 'KR' ? '금융감독원 DART 영업(잠정)실적 공시' : '미국 증권거래위원회(SEC) 8-K 공시') + (iv.free.earn ? ' (' + (c === 'US' && sd ? ivKeyD(sd) + ' 확인한 지난 발표일로 어림' : ivWhen(iv.free.earn.t) + ' 모음') + ')' : '') + ' — 투자 권유가 아닙니다.';
+    if (c === 'JP') return { bar: bar, ids: [], src: '', body: '<div class="iv-note"><b>일본은 거래소 공식 표로 봅니다.</b> 일본거래소(JPX)가 회사별 실적 발표 예정일을 엑셀로 올려 둡니다. 회사가 정한 진짜 날짜라 예상일보다 정확합니다. 옮겨 싣는 것은 따로 계약해야 하는 자료라 여기에는 링크만 둡니다.<p style="margin:10px 0 0">' +
+      ivA('https://www.jpx.co.jp/listing/event-schedules/financial-announcement/index.html', '決算発表予定日 — 일본거래소 엑셀') + '</p></div>' };
     if (!E) return { bar: bar, ids: [], src: '', body: E === undefined ? '<p class="iv-st">불러오는 중…</p>' : '<div class="iv-note"><b>아직 자료가 없습니다.</b> 저절로 모으는 중이니 조금 뒤에 다시 열어 보세요.</div>' };
     var isF = function (x) { return iv.fav.indexOf(x.id) >= 0; }, N = E.filter(function (x) { return !x.done && x.d >= today; }), D1 = E.filter(function (x) { return x.done; }), F = N.filter(isF).concat(D1.filter(isF)), ek = iv.ek === 'done' && !D1.length ? 'next' : iv.ek;
     var all = iv.ea === 'all', L = ek === 'done' ? D1 : ek === 'fav' ? F : N.filter(function (x) { return all || ivTop(x.id) || isF(x); });
@@ -6262,7 +6266,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
   var EC_K = [['pol', '기준금리', '%', '%p', 2], ['y10', '10년 국채금리', '%', '%p', 2, '한 달 평균'], ['y2', '2년 국채금리', '%', '%p', 2], ['sp', '장단기 금리차', '%p', '%p', 2, '10년 − 2년'], ['cpi', '소비자물가', '%', '%p', 1, '1년 전보다'], ['core', '근원물가', '%', '%p', 1, '식품·에너지 뺌'],
               ['nfp', '비농업 고용', '만 명', '만', 1, '한 달에 늘어난 일자리'], ['un', '실업률', '%', '%p', 1, '조정'], ['ex', '수출', '%', '%p', 1, '1년 전보다(조정)'], ['gdp', 'GDP 성장률', '%', '%p', 1, '1년 전보다(조정)'], ['li', '경기선행지수', '', '', 1, '100 = 평소'],
               ['ip', '제조업 생산', '%', '%p', 1, '1년 전보다(조정)'], ['rt', '소매 판매', '%', '%p', 1, '1년 전보다(조정)'], ['m3', '3개월 금리', '%', '%p', 2, '한 달 평균'], ['hp', '집값', '%', '%p', 1, '1년 전보다']];
-  var EC_C = { KOR: 'KR', JPN: 'JP', USA: 'US' }, ec = store.get('eco2', null), ecBusy = false, ecErr = '';
+  var EC_C = { KOR: 'KR', JPN: 'JP', USA: 'US' }, ec = store.get('eco3', null), ecBusy = false, ecErr = '';
   if (!ec || !ec.d || !ec.d.KR) ec = null;
   function ecCsv(t) { var L = t.trim().split(/\r?\n/), H = L[0].split(','); return L.slice(1).map(function (l) { var f = l.split(','), o = {}; H.forEach(function (k, i) { o[k] = f[i]; }); return o; }); }
   function ecLoad(force) {
@@ -6324,7 +6328,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
           Object.keys(old).forEach(function (k) { if (!d[c][k]) d[c][k] = old[k]; });      // 이번에 못 받은 것은 지난 값 그대로
           Object.keys(d[c]).forEach(function (k) { d[c][k].sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }); });
         });
-        ec = { t: ok >= 5 ? Date.now() : Date.now() - 11 * 36e5, d: d, bls: bls }; store.set('eco2', ec);
+        ec = { t: ok >= 5 ? Date.now() : Date.now() - 11 * 36e5, d: d, bls: bls }; store.set('eco3', ec); try { localStorage.removeItem('hc.eco2'); } catch (e) {}
       }
       if (iv.on && iv.tab === 'eco') ivPaint(true);
     });
@@ -6400,41 +6404,116 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
   /* 종목 순위 — 한국·일본 상장사 이름표(열쇠 없이)로 텐센트 시세를 한 번에. 이 화면을 열 때만 받고 10분 동안 그대로
      회전율 = 오늘 거래대금 ÷ 시가총액: 덩치에 비해 거래가 얼마나 터졌나 (평소 거래량을 몰라도 비교됨) */
   var RK_S = [['hot', '거래 폭발'], ['low', '저점에서 거래 폭발'], ['amt', '거래대금'], ['up', '많이 오름'], ['dn', '많이 내림'], ['hi', '52주 신고가'], ['cap', '시가총액']];
-  var rk = { c: ivOne('ivRc', 'KR', ['KR', 'JP']), s: ivOne('ivRs', 'hot', RK_S.map(function (x) { return x[0]; })), d: {}, busy: '', n: 0, of: 0, err: '', lim: 50 };
+  var RK_C = [['FU', '24시간 선물'], ['KR', '한국'], ['JP', '일본'], ['US', '미국']];
+  var rk = { c: ivOne('ivRc', 'FU', RK_C.map(function (x) { return x[0]; })), s: ivOne('ivRs', 'hot', RK_S.map(function (x) { return x[0]; })), d: {}, busy: '', n: 0, of: 0, err: '', bad: {}, lim: 50 };
+  function rkIds(c) {                    // 한국·일본 = 상장사 전부, 미국 = 이름을 아는 대표 종목 (받는 중 undefined · 실패 null)
+    if (c === 'US') { ivFree('us'); return ivIndex().filter(function (x) { return x.c === 'US'; }).slice(0, 1500).map(function (x) { return x.id; }); }
+    var N = ivFree(c.toLowerCase()); return N && N.list ? N.list.map(function (r) { return c + ':' + r[0]; }) : N === undefined ? undefined : null;
+  }
   function rkLoad(c, force) {
-    var N = ivFree(c.toLowerCase()), old = rk.d[c]; if (!N || !N.list || rk.busy || (!force && old && Date.now() - old.t < 6e5)) return;
-    var L = N.list.map(function (r) { return c + ':' + r[0]; }), R = [], i = 0, bad = 0; rk.busy = c; rk.n = 0; rk.of = L.length; rk.err = '';
+    var L = rkIds(c), old = rk.d[c]; if (!L || !L.length || rk.busy || (!force && (old && Date.now() - old.t < 6e5 || Date.now() - (rk.bad[c] || 0) < 6e4))) return;
+    var R = [], i = 0, bad = 0; rk.busy = c; rk.n = 0; rk.of = L.length; rk.err = '';
     var fin = function () {
       var D = {}, day = ''; R.forEach(function (r) { D[r.d] = (D[r.d] || 0) + 1; }); Object.keys(D).forEach(function (d) { if (D[d] >= 20 && d > day) day = d; });      // 가장 새 거래일 것만 (오래 멈춘 값 빼기)
       R = R.filter(function (r) { return r.d === day; }); rk.busy = '';
-      if (R.length >= 20) rk.d[c] = { t: Date.now(), d: day, r: R, at: R.reduce(function (m, r) { return r.t > m ? r.t : m; }, 0) }; else rk.err = '시세를 받지 못했습니다';
+      if (R.length >= 20) rk.d[c] = { t: Date.now(), d: day, r: R, at: R.reduce(function (m, r) { return r.t > m ? r.t : m; }, 0) }; else { rk.err = '시세를 받지 못했습니다. 1분 뒤 저절로 다시 받습니다.'; rk.bad[c] = Date.now(); }
       if (iv.on) ivPaint();
     };
     (function step() {
       var part = L.slice(i, i + 100); if (!part.length || bad > 3) { fin(); return; }
       tcGet(part.map(ivTcCode)).then(function (o) {
         part.forEach(function (id) {
-          var f = o[ivTcCode(id)]; if (!f) return; var p = +f[3], pc = +f[4], v = +f[6] || 0, t = tcTime(f[30], 'Asia/Shanghai'), cap = +f[45] > 0 ? +f[45] * 1e8 : 0, hi = +f[48], lo = +f[49];
+          var f = o[ivTcCode(id)]; if (!f) return; var p = +f[3], pc = +f[4], v = +f[6] || 0, t = tcTime(f[30], c === 'US' ? TZ.US : 'Asia/Shanghai'), cap = +f[45] > 0 ? +f[45] * 1e8 : 0, hi = +f[48], lo = +f[49];
           if (!(p > 0) || !(pc > 0) || !(t > 0)) return;
           if (hi > 0 && p > hi) hi = p; if (lo > 0 && p < lo) lo = p;
-          R.push({ id: id, p: p, g: (p / pc - 1) * 100, a: p * v, cap: cap, tr: cap ? p * v / cap * 100 : 0, w: hi > lo && lo > 0 ? (p - lo) / (hi - lo) * 100 : -1, up: lo > 0 ? (p / lo - 1) * 100 : 0, hi: hi, lo: lo, t: t, d: String(f[30]).slice(0, 10) });
+          R.push({ id: id, p: p, g: (p / pc - 1) * 100, a: c === 'US' && +f[37] > 0 ? +f[37] : p * v, cap: cap, tr: cap ? p * v / cap * 100 : 0, w: hi > lo && lo > 0 ? (p - lo) / (hi - lo) * 100 : -1, up: lo > 0 ? (p / lo - 1) * 100 : 0, hi: hi, lo: lo, t: t, d: String(f[30]).slice(0, 10) });
         });
       }, function () { bad++; }).then(function () { i += 100; rk.n = Math.min(i, L.length); var e = $('rkN'); if (e) e.textContent = fmtN(rk.n, 0) + ' / ' + fmtN(rk.of, 0); setTimeout(step, 110); });
     })();
   }
+  function rkHead(c, S, list, D, at, n) {
+    return '<h3>거래 순위 <small>' + (D ? at + ' · ' + fmtN(n, 0) + '곳' : '') + '</small></h3><div class="iv-bar" style="margin:0 0 10px">' + ivSeg('rc', RK_C, c, '시장') + (c === 'FU' ? ivSeg('rg', [['ix', '지수·원자재'], ['st', '주식'], ['all', '전체']], fu.g, '종류') : '') + ivChips('rs', list, S, '순위') + (D && !rk.busy && !fu.busy ? '<button class="lk" data-act="rk">다시 받기</button>' : '') + '</div>';
+  }
+  function rkPos(w, up) { return w >= 0 ? '<span class="iv-pos"><i style="left:' + Math.max(0, Math.min(100, w)).toFixed(0) + '%"></i></span><small>바닥 +' + up.toFixed(up < 10 ? 1 : 0) + '%</small>' : '—'; }
+  function rkMore(L) { return L.length > rk.lim ? '<p style="margin:10px 0"><button class="iv-btn" data-act="rkmore">더 보기 (' + fmtN(L.length - rk.lim, 0) + '곳 남음)</button></p>' : ''; }
   function rkHtml() {
-    var c = rk.c, m = IV_M[c], N = ivFree(c.toLowerCase()), S = rk.s; rkLoad(c); var D = rk.d[c], min = c === 'KR' ? 1e9 : 1e8, h = '<h3>종목 순위 <small>' + (D ? ivWhen(D.at) + ' 값 · ' + fmtN(D.r.length, 0) + '곳' : '') + '</small></h3><div class="iv-bar" style="margin:0 0 10px">' + ivSeg('rc', [['KR', '한국'], ['JP', '일본']], c, '나라') + ivChips('rs', RK_S, S, '순위') + (D && !rk.busy ? '<button class="lk" data-act="rk">다시 받기</button>' : '') + '</div>';
+    if (rk.c === 'FU') return fuHtml();
+    var c = rk.c, m = IV_M[c], N = rkIds(c), S = rk.s; rkLoad(c); var D = rk.d[c], min = { KR: 1e9, JP: 1e8, US: 1e7 }[c], h = rkHead(c, S, RK_S, D, D && ivWhen(D.at) + ' 값', D && D.r.length);
     if (rk.busy === c && !D) return h + '<p class="iv-st">상장사 시세를 받는 중… <span id="rkN">' + fmtN(rk.n, 0) + ' / ' + fmtN(rk.of, 0) + '</span></p>';
     if (!D) return h + '<p class="iv-st">' + (N === undefined || rk.busy ? '불러오는 중…' : N ? rk.err || '불러오는 중…' : '종목 이름표를 받지 못했습니다. 조금 뒤에 다시 열어 보세요.') + '</p>';
     var F = { hot: function (r) { return r.a >= min && r.tr > 0; }, low: function (r) { return r.a >= min / 2 && r.w >= 0 && (r.w <= 20 || r.up <= 12); }, amt: function () { return true; }, up: function (r) { return r.a >= min / 10; }, dn: function (r) { return r.a >= min / 10; }, hi: function (r) { return r.a >= min / 10 && r.hi > 0 && r.p >= r.hi * 0.985; }, cap: function (r) { return r.cap > 0; } }[S],
         V = { hot: function (r) { return r.tr; }, low: function (r) { return r.tr; }, amt: function (r) { return r.a; }, up: function (r) { return r.g; }, dn: function (r) { return -r.g; }, hi: function (r) { return r.tr; }, cap: function (r) { return r.cap; } }[S];
-    var L = D.r.filter(F).sort(function (a, b) { return V(b) - V(a); }), note = { hot: '<b>덩치에 비해 거래가 많이 터진 순서</b>입니다. 회전율 = 오늘 거래대금 ÷ 시가총액.', low: '<b>52주 바닥 근처</b>(아래쪽 20% 안이거나 바닥에서 12% 안)에서 거래가 많이 터진 순서입니다.', hi: '<b>52주 최고가</b>에 닿았거나 1.5% 안인 종목을 회전율 순서로 보여 줍니다.', amt: '오늘 거래대금(가격 × 거래량으로 어림) 순서입니다.', up: '', dn: '', cap: '' }[S];
-    h += note ? '<p class="iv-note">' + note + (S === 'hot' || S === 'low' ? ' 거래대금 ' + (c === 'KR' ? (S === 'hot' ? '10억' : '5억') : (S === 'hot' ? '1억엔' : '5천만엔')) + (c === 'KR' ? '원' : '') + '이 안 되는 종목은 뺐습니다.' : '') + '</p>' : '';
+    var L = D.r.filter(F).sort(function (a, b) { return V(b) - V(a); }), note = { hot: '<b>덩치에 비해 거래가 많이 터진 순서</b>입니다. 회전율 = 오늘 거래대금 ÷ 시가총액.', low: '<b>52주 바닥 근처</b>(아래쪽 20% 안이거나 바닥에서 12% 안)에서 거래가 많이 터진 순서입니다.', hi: '<b>52주 최고가</b>에 닿았거나 1.5% 안인 종목을 회전율 순서로 보여 줍니다.', amt: c === 'US' ? '오늘 거래대금 순서입니다.' : '오늘 거래대금(가격 × 거래량으로 어림) 순서입니다.', up: '', dn: '', cap: '' }[S], mt = { KR: ['10억원이', '5억원이'], JP: ['1억엔이', '5천만엔이'], US: ['1천만 달러가', '500만 달러가'] }[c];
+    h += note ? '<p class="iv-note">' + note + (S === 'hot' || S === 'low' ? ' 거래대금 ' + mt[S === 'hot' ? 0 : 1] + ' 안 되는 종목은 뺐습니다.' : '') + '</p>' : '';
     h += L.length ? '<div class="iv-tw"><table class="qd-tbl iv-tbl"><thead><tr><th class="l">종목</th><th>가격</th><th>등락률</th><th>회전율</th><th>거래대금</th><th class="l opt">52주 위치</th><th class="opt">시가총액</th><th></th></tr></thead><tbody>' + L.slice(0, rk.lim).map(function (r) {
-      var x = ivInfo(r.id), g = ivCls(r.g); return '<tr><td class="l"><button class="lk" data-pick="' + esc(r.id) + '">' + esc(x.n) + '</button><small>' + esc(x.k) + '</small></td><td>' + hmPx(m, r.p) + '</td><td><span class="' + g + '">' + pctTxt(r.g, g) + '</span></td><td><b>' + (r.tr ? r.tr.toFixed(r.tr < 10 ? 1 : 0) + '%' : '—') + '</b></td><td>' + hmWon(m, r.a) + '</td>' +
-        '<td class="l opt">' + (r.w >= 0 ? '<span class="iv-pos"><i style="left:' + Math.max(0, Math.min(100, r.w)).toFixed(0) + '%"></i></span><small>바닥 +' + r.up.toFixed(0) + '%</small>' : '—') + '</td><td class="opt">' + (r.cap ? hmWon(m, r.cap) : '—') + '</td><td>' + ivStarB(r.id, x.n) + '</td></tr>';
-    }).join('') + '</tbody></table></div>' + (L.length > rk.lim ? '<p style="margin:10px 0"><button class="iv-btn" data-act="rkmore">더 보기 (' + fmtN(L.length - rk.lim, 0) + '곳 남음)</button></p>' : '') : '<p class="iv-st">해당하는 종목이 없습니다.</p>';
-    return h + '<p class="iv-x">' + (c === 'KR' ? '무료 시세에 있는 ' + fmtN(D.r.length, 0) + '곳만 나옵니다 — 코스피는 거의 전부, 코스닥은 일부(약 300곳)입니다. ' + (gk.all ? '' : '코스닥까지 전부 보려면 공공데이터 열쇠(무료)를 넣으세요. <button class="lk" data-go="key">방법</button>') : '일본 상장사 ' + fmtN(N.list.length, 0) + '곳 가운데 시세가 있는 곳입니다.') + ' 투자 권유가 아닙니다.</p>';
+      var x = ivInfo(r.id), g = ivCls(r.g), odd = r.tr > 100;       // 하루에 전체 주식 수보다 많이 거래됨 = 주식 수가 옛 값일 때가 많음 (비트맥스·이에이트로 확인)
+      return '<tr><td class="l"><button class="lk" data-pick="' + esc(r.id) + '">' + esc(x.n) + '</button><small>' + esc(x.k.replace('_', '.')) + '</small></td><td>' + hmPx(m, r.p) + '</td><td><span class="' + g + '">' + pctTxt(r.g, g) + '</span></td><td><b>' + (odd ? '100%↑' : r.tr ? r.tr.toFixed(r.tr < 10 ? 1 : 0) + '%' : '—') + '</b></td><td>' + hmWon(m, r.a) + '</td>' +
+        '<td class="l opt">' + rkPos(r.w, r.up) + '</td><td class="opt">' + (odd ? '<small>주식 수 확인</small>' : r.cap ? hmWon(m, r.cap) : '—') + '</td><td>' + ivStarB(r.id, x.n) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + rkMore(L) : '<p class="iv-st">해당하는 종목이 없습니다.</p>';
+    return h + '<p class="iv-x">' + (c === 'KR' ? '무료 시세에 있는 ' + fmtN(D.r.length, 0) + '곳만 나옵니다 — 코스피는 거의 전부, 코스닥은 일부(약 300곳)입니다. ' + (gk.all ? '' : '코스닥까지 전부 보려면 공공데이터 열쇠(무료)를 넣으세요. <button class="lk" data-go="key">방법</button>') : c === 'JP' ? '일본 상장사 ' + fmtN(N.length, 0) + '곳 가운데 시세가 있는 곳입니다.' : '미국은 이름을 아는 대표 종목 ' + fmtN(N.length, 0) + '곳만 나옵니다. 전 종목 이름표는 미국 증권거래위원회가 자동 수집을 막아 두어 아직 넣지 못했습니다.') +
+      ' 시가총액·회전율은 시세 자료의 주식 수로 계산합니다. 주식병합·증자를 막 한 회사는 틀릴 수 있으니 종목을 눌러 확인하세요. 투자 권유가 아닙니다.</p>';
+  }
+
+  /* 24시간 선물 순위 — 바이낸스 원자재·지수 ETF·주식 선물 (코인 뺌). 배수 = 거래대금 ÷ 최근 20거래일 하루 평균
+     하루 봉은 하루에 한 번만 받아 두고 지금 값은 ticker/24hr 한 번. 주말·미국 휴장에는 거래가 말라서 지난 거래일 하루로 보여 줌 */
+  var FU_S = [['hot', '거래 폭발'], ['low', '저점에서 거래 폭발'], ['amt', '거래대금'], ['up', '많이 오름'], ['dn', '많이 내림'], ['hi', '60일 신고가']];
+  var FU_IX = ' SPY IVV QQQ IWM SMH SOXX SOXL SOXS TQQQ SQQQ TZA IGV XLE XBI GDX URNM UVXY TMF TBT EWY KORU EWJ EWT EWZ KSTR KODEX200 ';
+  var fu = { h: store.get('fuH', null), d: null, busy: false, n: 0, of: 0, err: '', bad: 0, g: ivOne('ivFg', 'ix', ['ix', 'st', 'all']) };
+  function fuKey(t) { return new Date(t).toISOString().slice(0, 10); }
+  function fuIx(b) { var t = qCat && qCat.f[b]; return t === 'COMMODITY' || t === 'FX' || FU_IX.indexOf(' ' + b + ' ') >= 0; }
+  function fuHist(a, day) {              // 하루 봉 → [평균(지난 거래일까지), 평균(그 전날까지), 60일 최저, 최고, 지난 거래일, 그날 거래대금, 그날 종가, 전날 종가, 거래일 수]
+    var R = (a || []).map(function (r) { return { k: fuKey(+r[0]), h: +r[2], l: +r[3], c: +r[4], v: +r[7] }; }).filter(function (r) { return r.k < day && r.c > 0; }), lo = Infinity, hi = 0, W = [], pc = 0;
+    R.forEach(function (r, i) { if (r.l < lo) lo = r.l; if (r.h > hi) hi = r.h; if (sessionOf('US', r.k)) { r.pc = i ? R[i - 1].c : 0; W.push(r); } });
+    if (W.length < 6) return [];
+    var avg = function (L) { L = L.slice(-20); return +(L.reduce(function (s, r) { return s + r.v; }, 0) / L.length).toPrecision(5); }, z = W[W.length - 1];
+    return [avg(W), avg(W.slice(0, -1)), lo, hi, z.k, +z.v.toPrecision(5), z.c, z.pc, W.length];
+  }
+  function fuLoad(force) {
+    if (fu.busy || (!force && (fu.d && Date.now() - fu.d.t < 6e5 || Date.now() - fu.bad < 6e4))) return;
+    fu.busy = true; fu.err = ''; fu.n = fu.of = 0;
+    var day = fuKey(Date.now()), H = fu.h && fu.h.d === day && fu.h.v ? fu.h : { d: day, v: {} };
+    var J = function (u) { return fetch(Q_API + u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('바이낸스 ' + r.status); return r.json(); }); };
+    Promise.all([qLoadCat(), J('ticker/24hr')]).then(function (R) {
+      var f = R[0] && R[0].f; if (!f) throw new Error('종목 목록 없음');
+      var T = {}; R[1].forEach(function (x) { var b = String(x.symbol).replace(/USDT$/, ''); if (b !== x.symbol && f[b] && f[b] !== 'COIN' && +x.lastPrice > 0) T[b] = { p: +x.lastPrice, g: +x.priceChangePercent, v: +x.quoteVolume }; });
+      var L = Object.keys(T), todo = L.filter(function (b) { return !H.v[b]; }), i = 0, bad = 0; fu.of = L.length; fu.n = L.length - todo.length;
+      if (!L.length) throw new Error('시세 없음');
+      var one = function () {
+        if (i >= todo.length || bad > 12) return Promise.resolve();
+        var b = todo[i++];
+        return J('klines?symbol=' + encodeURIComponent(b + 'USDT') + '&interval=1d&limit=61').then(function (a) { H.v[b] = fuHist(a, day); }, function () { bad++; })
+          .then(function () { fu.n++; var e = $('rkN'); if (e) e.textContent = fmtN(fu.n, 0) + ' / ' + fmtN(fu.of, 0); return one(); });
+      };
+      return Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(one)).then(function () { fu.h = H; store.set('fuH', H); fu.d = { t: Date.now(), T: T }; });
+    }).catch(function (e) { fu.err = String(e && e.message || e); fu.bad = Date.now(); }).then(function () { fu.busy = false; if (iv.on) ivPaint(); });
+  }
+  function fuRows() {                    // { live, k: 보여 주는 거래일, r: [...] }
+    var now = Date.now(), ud = fuKey(now), live = !!sessionOf('US', ud) && (!!sessionOf('US', fuKey(now - 864e5)) || now % 864e5 >= 522e5), k = '', R = [];      // 522e5 = 14:30 UTC: 쉬는 날 다음 날은 미국 장이 열린 뒤부터 지금 값으로
+    Object.keys(fu.d.T).forEach(function (b) {
+      var x = fu.d.T[b], h = fu.h.v[b]; if (!h || !h.length) return;
+      var v = live ? x.v : h[5], av = live ? h[0] : h[1], lo = Math.min(h[2], x.p), hi = Math.max(h[3], x.p); if (h[4] > k) k = h[4];
+      R.push({ b: b, p: x.p, g: live ? x.g : h[7] ? (h[6] / h[7] - 1) * 100 : 0, a: v, m: av > 0 ? v / av : 0, w: hi > lo ? (x.p - lo) / (hi - lo) * 100 : -1, up: (x.p / lo - 1) * 100, hi: hi, k: h[4] });
+    });
+    return { live: live, k: k, r: live ? R : R.filter(function (r) { return r.k === k; }) };
+  }
+  function fuHtml() {
+    fuLoad(); var S = FU_S.some(function (x) { return x[0] === rk.s; }) ? rk.s : 'hot', D = fu.d, Z = D && fuRows(), R = Z ? Z.r.filter(function (r) { return fu.g === 'all' || fuIx(r.b) === (fu.g === 'ix'); }) : [];
+    var h = rkHead('FU', S, FU_S, D, D && (Z.live ? ivWhen(D.t) + ' 까지 24시간' : mdw(Z.k) + ' 하루'), R.length);
+    if (!D) return h + '<p class="iv-st">' + (fu.busy ? '선물 거래량을 받는 중… <span id="rkN">' + (fu.of ? fmtN(fu.n, 0) + ' / ' + fmtN(fu.of, 0) : '') + '</span>' : '받지 못했습니다 (' + esc(fu.err) + '). <button class="lk" data-act="rk">다시 받기</button>') + '</p>';
+    var F = { hot: function (r) { return r.a >= 3e5; }, low: function (r) { return r.a >= 3e5 && r.w >= 0 && r.w <= 20; }, hi: function (r) { return r.p >= r.hi * 0.99; } }[S] || function () { return true; },
+        V = { amt: function (r) { return r.a; }, up: function (r) { return r.g; }, dn: function (r) { return -r.g; } }[S] || function (r) { return r.m; };
+    var L = R.filter(F).sort(function (a, b) { return V(b) - V(a); }), note = { hot: '<b>평소보다 거래가 많이 터진 순서</b>입니다. 배수 = 거래대금 ÷ 최근 20거래일 하루 평균.', low: '<b>60일 바닥 근처</b>(최저~최고의 아래쪽 20% 안)에서 거래가 많이 터진 순서입니다.', hi: '<b>60일 최고가</b>에 닿았거나 1% 안인 것을 배수 순서로 보여 줍니다.', amt: '거래대금 순서입니다.' }[S] || '';
+    if (!Z.live) note += (note ? ' ' : '') + '주말·미국 휴장에는 거래가 말라서 <b>지난 거래일 ' + mdw(Z.k) + ' 하루</b>로 보여 줍니다 (가격은 지금).';
+    h += note ? '<p class="iv-note">' + note + '</p>' : '';
+    h += L.length ? '<div class="iv-tw"><table class="qd-tbl iv-tbl"><thead><tr><th class="l">종목 (누르면 차트)</th><th>가격</th><th>등락률</th><th>평소의</th><th>거래대금</th><th class="l opt">60일 위치</th></tr></thead><tbody>' + L.slice(0, rk.lim).map(function (r) {
+      var n = qName(r.b), g = ivCls(r.g), sub = n.sub && n.sub !== n.n ? n.sub : n.n === r.b ? Q_TYPE[qType(r.b)] || '' : '';
+      return '<tr><td class="l"><button class="lk" data-fu="' + esc(r.b) + '">' + esc(n.n) + '</button><small>' + esc(sub) + '</small></td><td>' + (qIsKrw(r.b) && fx && fx.k ? qFmt(r.b, r.p) + '원' : (qType(r.b) === 'FX' ? '' : '$') + qFmt(r.b, r.p).replace(/^\$/, '')) + '</td><td><span class="' + g + '">' + pctTxt(r.g, g) + '</span></td><td><b class="' + (r.m >= 2 ? 'hotx' : '') + '">' + r.m.toFixed(r.m < 10 ? 1 : 0) + '배</b></td><td>' + hmWon('us', r.a) + '</td><td class="l opt">' + rkPos(r.w, r.up) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + rkMore(L) : '<p class="iv-st">해당하는 종목이 없습니다.</p>';
+    return h + '<p class="iv-x">바이낸스 24시간 선물(코인 뺌)의 거래입니다. 거래소 주가가 아니라 선물 가격이고, 지수는 ETF 선물(QQQ · SPY · EWY · KODEX 200 …)로 봅니다. 하루 = 한국 시각 오전 9시부터 다음 날 오전 9시까지. 투자 권유가 아닙니다.</p>';
+  }
+  function fuChart(b) {                  // 순위 → 차트. 닫으면 순위로 돌아옴 (휴대폰 뒤로 가기 기록 하나를 이어서 씀)
+    var P = iv.pushed; iv.pushed = false; ivClose(true); if (P) dv.pushed = true;
+    dv.ivTop = $('ivBody').scrollTop; dvOpen(b); dv.fromIv = !!dv.b; if (!dv.b) { dv.pushed = false; iv.pushed = P; ivOpen('find'); }
   }
 
   /* 종목 검색 */
@@ -6499,7 +6578,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
     }
     if (!iv.q && !iv.pick) h = '<p class="iv-st" style="margin:0 0 4px">예) <button class="lk" data-q="삼성">삼성</button> · <button class="lk" data-q="산리오">산리오</button> · <button class="lk" data-q="NVDA">NVDA</button> — ' + (iv.free.kr && iv.free.jp ? '한국·일본 상장사 전부와 미국 ' + (iv.free.us ? '큰 회사 ' + fmtN(iv.free.us.list.length, 0) + '곳' : '대표 종목') : '한국·일본·미국 대표 종목') + ' (' + fmtN(ivIndex().length, 0) + '곳). 일본 회사는 한글 소리(닛신)로도, 나머지는 코드로 찾습니다.</p>' + h;
     return { bar: '<div class="iv-in" style="flex:1 1 320px;max-width:640px"><input id="ivQ" type="search" placeholder="종목 이름 · 코드 (삼성전자, 7203, AAPL)" value="' + esc(iv.q) + '" autocomplete="off" spellcheck="false" aria-label="종목 찾기"></div>', ids: ids, body: h, keep: true,
-             src: '시세: 텐센트 증권 (한국·일본 약 20분 늦음)' + (iv.free.kr || iv.free.jp ? ' · 회사 이름: 금융감독원 DART 기업개황 · 일본 금융청 EDINET 코드 목록을 가공' : '') + (gk.all ? ' · 한국 전 종목·시가총액: 금융위원회 주식시세정보 (공공데이터포털, 본인 열쇠)' : IV_CAPN) };
+             src: (rk.c === 'FU' && !iv.q && !iv.pick ? '선물 시세·거래대금: 바이낸스 선물 공개 자료' : '시세: 텐센트 증권 (한국·일본 약 20분 늦음)') + (iv.free.kr || iv.free.jp ? ' · 회사 이름: 금융감독원 DART 기업개황 · 일본 금융청 EDINET 코드 목록을 가공' : '') + (gk.all ? ' · 한국 전 종목·시가총액: 금융위원회 주식시세정보 (공공데이터포털, 본인 열쇠)' : IV_CAPN) };
   }
 
   /* 관심 기업 */
@@ -6619,7 +6698,9 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-27c')) documen
     else if (g('rc')) { rk.c = g('rc'); store.set('ivRc', rk.c); rk.lim = 50; ivPaint(true); }
     else if (g('rs')) { rk.s = g('rs'); store.set('ivRs', rk.s); rk.lim = 50; ivPaint(true); }
     else if (g('act') === 'rkmore') { rk.lim += 100; ivPaint(true); }
-    else if (g('act') === 'rk') { rkLoad(rk.c, true); ivPaint(true); }
+    else if (g('act') === 'rk') { if (rk.c === 'FU') fuLoad(true); else rkLoad(rk.c, true); ivPaint(true); }
+    else if (g('rg')) { fu.g = g('rg'); store.set('ivFg', fu.g); rk.lim = 50; ivPaint(true); }
+    else if (g('fu')) fuChart(g('fu'));
     else if (g('go')) ivGo(g('go'));
     else if (g('perk')) { iv.pc = g('perk'); store.set('ivPc', iv.pc); iv.sec = ''; ivGo('perk'); }
     else if (g('q')) { iv.q = g('q'); iv.pick = ''; ivGo('find'); }
