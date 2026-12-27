@@ -42,7 +42,7 @@ jobs:
 
       - name: 열쇠 없이 모으기
         env:
-          FORCE: ${{ github.event_name != 'schedule' && '1' || '' }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}      # 손으로 돌릴 때만 전부 새로 (파일을 고쳐 올릴 때마다 DART 를 두드리지 않게)
         run: node .github/free.mjs "$RUNNER_TEMP/out/free"
 
       - name: DART 열쇠로 모으기
