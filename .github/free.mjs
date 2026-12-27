@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 const OUT = process.argv[2] || 'out', FORCE = process.env.FORCE === '1', GAP = +(process.env.GAP || 700);
 const BASE = { dart: process.env.DART_WEB || 'https://dart.fss.or.kr', odart: process.env.ODART_WEB || 'https://opendart.fss.or.kr', bis: process.env.BIS_WEB || 'https://stats.bis.org', bisb: process.env.BISB_WEB || 'https://data.bis.org', sec: process.env.SEC_WEB || 'https://www.sec.gov', secd: process.env.SECD_WEB || 'https://data.sec.gov', edi: process.env.EDI_WEB || 'https://disclosure2dl.edinet-fsa.go.jp',
   ust: process.env.UST_WEB || 'https://home.treasury.gov', mof: process.env.MOF_WEB || 'https://www.mof.go.jp' };
-const UA = 'holiday-calendar/1.0 (nope2027@users.noreply.github.com)', UA_SEC = 'nope2027 holiday-calendar nope2027@users.noreply.github.com';   // SEC 가 정한 꼴: 이름 + 연락처 메일
+const UA = 'Mozilla/5.0 (compatible; holiday-calendar/1.0; +https://github.com/nope2027/holiday-calendar)', UA_SEC = 'nope2027 holiday-calendar nope2027@users.noreply.github.com';   // SEC 가 정한 꼴: 이름 + 연락처 메일
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms)), DAY = 864e5;
 const NOW = +(process.env.NOW || Date.now()), kst = new Date(NOW + 9 * 36e5), today = kst.toISOString().slice(0, 10);   // 한국 날짜
@@ -29,7 +29,7 @@ async function get(u, gap = GAP, raw = false) {
   for (let i = 0; ; i++) {
     try {
       calls++; await sleep(gap);
-      const r = await fetch(u, { signal: AbortSignal.timeout(raw ? 240000 : 30000), headers: { 'User-Agent': u.startsWith(BASE.sec) || u.startsWith(BASE.secd) ? UA_SEC : UA, 'Accept-Encoding': 'gzip, deflate' } });
+      const r = await fetch(u, { signal: AbortSignal.timeout(raw ? 240000 : 30000), headers: { 'User-Agent': u.startsWith(BASE.sec) || u.startsWith(BASE.secd) ? UA_SEC : UA, 'Accept-Encoding': 'gzip, deflate', 'Accept-Language': 'ko-KR,ko;q=0.9', ...(u.includes('/downloadFnlttZip.do') ? { Referer: BASE.odart + '/disclosureinfo/fnltt/dwld/main.do' } : {}) } });
       if (!r.ok) { const b = i ? '' : text(await r.text().catch(() => '')).slice(0, 300); if (b) console.log(new URL(u).host, r.status, b); throw Object.assign(new Error('HTTP ' + r.status), { st: r.status }); }
       return raw ? Buffer.from(await r.arrayBuffer()) : await r.text();
     } catch (e) {
