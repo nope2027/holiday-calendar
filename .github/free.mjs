@@ -1,10 +1,12 @@
 // 열쇠 없이 모으는 공식 자료 (2026-12-27) — GitHub 작업 dart.yml 이 돌림. 결과: data 가지 free/*.json → 앱 '투자 정보'
-//   rate   한국·일본·미국 기준금리 (BIS 정책금리 묶음 파일, 매주 수요일쯤 갱신. 안 되면 통계 API)
+//   rate   한국·일본·미국 기준금리와 중국 LPR 1년 (BIS 정책금리 묶음 파일, 매주 수요일쯤 갱신. 안 되면 통계 API)
+//   cnstat 중국 물가·PMI·생산·소매·실업·수출·M2 (중국 국가통계국 数据发布库 — 출처와 주소를 밝히고 인용. GitHub 에서 막히면 seed/cnstat.json)
 //   yld    미국·일본 국채 금리 2·10·30년, 날마다 (미 재무부 · 일본 재무성 PDL1.0)
 //   ipocal 청약 달력 (DART 공모정보 › 청약 달력(지분증권))
 //   disc   최근 3주 공시 중 지분 5%·자사주·배당·증자·실적 (DART 최근공시 화면 — 제목·낸 사람·날짜만, 내용은 원문 링크)
 //   earn   실적 발표일: 한국 = DART 영업(잠정)실적 공시일, 미국 = SEC 8-K 2.02 항목(GitHub 에서 막히면 seed/earnus.txt). 앞으로 것은 '작년 같은 분기 + 52주'로 어림
 //   fin    한국 상장사 분기·연간 실적(매출·영업이익·순이익)과 자본 (OpenDART › 공시정보 활용마당 › 재무정보 일괄다운로드, 열쇠 없음) — 새 파일이 올라왔을 때만 다시 받음
+//   finus  미국 회사 분기·연간 실적 (SEC XBRL frames — GitHub 에서는 막혀 seed/finus-*.json 을 옮김) · 미국 이름표도 seed/us.json
 //   kr·jp·us 종목 이름표: DART 기업개황 › 엑셀일괄 · EDINET 코드 목록(PDL1.0) · SEC company_tickers — 한 주에 한 번
 // 한 곳이 안 되면 그것만 건너뛰고 지난 자료를 그대로 둔다. 요청은 천천히, 하루 몇 번만.
 import fs from 'node:fs';
@@ -14,7 +16,7 @@ import { createRequire } from 'node:module';
 
 const OUT = process.argv[2] || 'out', FORCE = process.env.FORCE === '1', GAP = +(process.env.GAP || 700);
 const BASE = { dart: process.env.DART_WEB || 'https://dart.fss.or.kr', odart: process.env.ODART_WEB || 'https://opendart.fss.or.kr', bis: process.env.BIS_WEB || 'https://stats.bis.org', bisb: process.env.BISB_WEB || 'https://data.bis.org', sec: process.env.SEC_WEB || 'https://www.sec.gov', secd: process.env.SECD_WEB || 'https://data.sec.gov', edi: process.env.EDI_WEB || 'https://disclosure2dl.edinet-fsa.go.jp',
-  ust: process.env.UST_WEB || 'https://home.treasury.gov', mof: process.env.MOF_WEB || 'https://www.mof.go.jp' };
+  ust: process.env.UST_WEB || 'https://home.treasury.gov', mof: process.env.MOF_WEB || 'https://www.mof.go.jp', nbs: process.env.NBS_WEB || 'https://data.stats.gov.cn' };
 const UA = 'Mozilla/5.0 (compatible; holiday-calendar/1.0; +https://github.com/nope2027/holiday-calendar)', UA_SEC = 'nope2027 holiday-calendar nope2027@users.noreply.github.com';   // SEC 가 정한 꼴: 이름 + 연락처 메일
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms)), DAY = 864e5;
@@ -25,11 +27,11 @@ const read = n => { try { return JSON.parse(fs.readFileSync(path.join(OUT, n + '
 const write = (n, o) => fs.writeFileSync(path.join(OUT, n + '.json'), JSON.stringify(o));
 const meta = read('meta') || { ok: {}, err: {} }; meta.ok ||= {}; meta.err ||= {}; meta.days ||= {};
 let calls = 0;
-async function get(u, gap = GAP, raw = false) {
+async function get(u, gap = GAP, raw = false, body = null) {
   for (let i = 0; ; i++) {
     try {
       calls++; await sleep(gap);
-      const r = await fetch(u, { signal: AbortSignal.timeout(raw ? 240000 : 30000), headers: { 'User-Agent': u.startsWith(BASE.sec) || u.startsWith(BASE.secd) ? UA_SEC : UA, 'Accept-Encoding': 'gzip, deflate', 'Accept-Language': 'ko-KR,ko;q=0.9', ...(u.includes('/downloadFnlttZip.do') ? { Referer: BASE.odart + '/disclosureinfo/fnltt/dwld/main.do' } : {}) } });
+      const r = await fetch(u, { ...(body ? { method: 'POST', body } : {}), signal: AbortSignal.timeout(raw ? 240000 : 30000), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), 'User-Agent': u.startsWith(BASE.sec) || u.startsWith(BASE.secd) ? UA_SEC : UA, 'Accept-Encoding': 'gzip, deflate', 'Accept-Language': 'ko-KR,ko;q=0.9', ...(u.includes('/downloadFnlttZip.do') ? { Referer: BASE.odart + '/disclosureinfo/fnltt/dwld/main.do' } : {}) } });
       if (!r.ok) { const b = i ? '' : text(await r.text().catch(() => '')).slice(0, 300); if (b) console.log(new URL(u).host, r.status, b); throw Object.assign(new Error('HTTP ' + r.status), { st: r.status }); }
       return raw ? Buffer.from(await r.arrayBuffer()) : await r.text();
     } catch (e) {
@@ -42,17 +44,43 @@ const text = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' 
 
 /* 1) 기준금리 */
 async function rate() {
-  const row = l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '')), from = add(today, -800), W = ['KR', 'JP', 'US'], o = { t: NOW, last: {}, h: {} }, day = /^\d{4}-\d\d-\d\d$/, num = v => v !== '' && v != null && isFinite(+v); let R = [];
+  const row = l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '')), from = add(today, -800), W = ['KR', 'JP', 'US', 'CN'], o = { t: NOW, last: {}, h: {} }, day = /^\d{4}-\d\d-\d\d$/, num = v => v !== '' && v != null && isFinite(+v); let R = [];
   try {                                                                                                                // 묶음 파일: 나라마다 한 줄, 날짜마다 한 칸
     const T = unzip(await get(BASE.bisb + '/static/bulk/WS_CBPOL_csv_col.zip', GAP, true), /\.csv$/i).toString('utf8').split(/\r?\n/), H = row(T[0]), F = H.indexOf('FREQ'), A = H.indexOf('REF_AREA'); if (F < 0 || A < 0) throw new Error('BIS 묶음 모양이 다름');
     for (const l of T.slice(1)) { if (!/^"?D"?,/.test(l)) continue; const r = row(l); if (r[F] === 'D' && W.includes(r[A])) H.forEach((h, i) => { if (h >= from && day.test(h) && num(r[i])) R.push([r[A], h, +r[i]]); }); }
-    if (!W.every(c => R.some(r => r[0] === c))) throw new Error('BIS 묶음에 나라가 빠짐');
+    if (!W.slice(0, 3).every(c => R.some(r => r[0] === c))) throw new Error('BIS 묶음에 나라가 빠짐');
   } catch (e) {
-    console.log(e.message); const L = (await get(BASE.bis + '/api/v1/data/WS_CBPOL/D.KR+JP+US/all?startPeriod=' + from + '&detail=dataonly&format=csv')).trim().split(/\r?\n/), H = row(L[0]), [A, T, V] = ['REF_AREA', 'TIME_PERIOD', 'OBS_VALUE'].map(k => H.indexOf(k)); if (A < 0 || T < 0 || V < 0) throw new Error('BIS 모양이 다름: ' + H.join(','));
+    console.log(e.message); const L = (await get(BASE.bis + '/api/v1/data/WS_CBPOL/D.KR+JP+US+CN/all?startPeriod=' + from + '&detail=dataonly&format=csv')).trim().split(/\r?\n/), H = row(L[0]), [A, T, V] = ['REF_AREA', 'TIME_PERIOD', 'OBS_VALUE'].map(k => H.indexOf(k)); if (A < 0 || T < 0 || V < 0) throw new Error('BIS 모양이 다름: ' + H.join(','));
     R = L.slice(1).map(row).filter(r => day.test(r[T]) && num(r[V])).map(r => [r[A], r[T], +r[V]]);
   }
   R.sort((a, b) => (a[1] < b[1] ? -1 : 1)); for (const [c, d, v] of R) { const h = o.h[c] ||= []; if (!h.length || h[h.length - 1][1] !== v) h.push([d, v]); o.last[c] = d; }
   if (!o.h.KR || !o.h.JP) throw new Error('BIS 한국·일본 없음'); write('rate', o); return Object.keys(o.h).map(c => c + ' ' + o.h[c][o.h[c].length - 1][1] + '~' + o.last[c]).join(' ');
+}
+
+/* 1-3) 중국 — 국가통계국 월별 표 (열쇠 없음, 하루 한 번). 표 번호 → { 지표 번호: 이름 }. 물가는 '작년 같은 달 = 100', 산업생산·소매판매는 1월을 따로 안 내서 2월 칸에 1~2월 합계 */
+/*<cn — seed/collect.js 가 가져다 씀*/
+const CN_Q = [['5c7452825c7c4dcba391db5ca7f335c5', { '53180dfb9c14411ba4b762307c85920c': 'cpi', '71be3d43d2fb44188199840272463ae0': 'core' }], ['809d2522b0fe4be89142650341b19083', { '4ae9047687934a6390984c21d6ddab96': 'cpi', c2050e97c49a4763a6d0f0f38bf0b4ed: 'core' }],
+  ['60e8b361f11c4a878c652a6487a25561', { '150633e52b9a470a9a9fd1b296dd6c5b': 'ppi' }], ['93ffbb1aa85740d3aa2618371508b606', { a09aa989bdcf4cffa2021795722eb916: 'pmi' }], ['7a64a6e25aec4a8e9dde044ecd9e2cce', { '88a150208f6e4a1db8babe41ae700f66': 'npmi' }],
+  ['ee3b7046b390415b9b7745e3d16f6052', { '3888eac6062945a79c8a27e5f13d4953': 'un' }], ['3f2e14f0542348ed9fe02476eca3450b', { ef1b1765960d45a29b4d7c4ca91be916: 'ip', '21e7072e9f384209aedb56e69a18216e': 'ip2' }],
+  ['d0cb882c7f27443ab6b3ef9421901961', { aaac57d54d2e465d91bc9f3ea1a8618e: 'rt', e3ca151b53d347b78d1e179e5ebf1d33: 'rt2' }], ['82130c6621a745cda3d64b090e733383', { e03f2232631f41cd9d754a7d7feb4a81: 'm2' }], ['7e11b47c828d4e4e925f1c5a98305558', { '788f44b0f310403fbd308b77d6f83890': 'ex' }]];
+function cnBuild(R, t) {                                                                                               // R = [[지표 이름, '2026-11', 값]…]
+  const M = {}; for (const [k, p, v] of R) (M[k] ||= {})[p] = /^(cpi|core|ppi)$/.test(k) ? Math.round((v - 100) * 10) / 10 : v;
+  for (const k of ['ip', 'rt']) for (const p in M[k + '2'] || {}) if (p.endsWith('-02') && M[k] && !(p in M[k])) M[k][p] = M[k + '2'][p];
+  const s = {}; for (const k of ['cpi', 'core', 'ppi', 'pmi', 'npmi', 'un', 'ip', 'rt', 'm2', 'ex']) s[k] = Object.keys(M[k] || {}).sort().map(p => [p, M[k][p]]);
+  if (!['cpi', 'ppi', 'pmi'].every(k => s[k].length >= 12)) throw new Error('국가통계국 자료가 모자람 ' + Object.entries(s).map(([k, v]) => k + v.length)); return { t, e: s.pmi[s.pmi.length - 1][0], s };
+}
+/*cn>*/
+async function cnstat() {
+  const J = seedJ('cnstat.json'), old = read('cnstat'), sd = why => { if (J && !(old && (old.t >= J.t || old.e > J.e))) { write('cnstat', J); return '씨앗 ' + J.e + ' (' + why + ')'; } if (!old) throw new Error(why); return '그대로 ' + old.e + ' (' + why + ')'; };
+  if (NOW - (meta.cnNo || 0) < 7 * DAY) return sd('국가통계국 쉬는 중');
+  const m0 = add(today, -790).slice(0, 7).replace('-', ''), m1 = today.slice(0, 7).replace('-', ''), R = [];
+  try {
+    for (const [cid, I] of CN_Q) {
+      const j = JSON.parse(await get(BASE.nbs + '/dg/website/publicrelease/web/external/stream/esData', GAP * 2, false, JSON.stringify({ cid, indicatorIds: Object.keys(I), daCatalogId: '', das: [{ text: '全国', value: '000000000000' }], showType: '1', dts: [m0 + 'MM-' + m1 + 'MM'], rootId: 'fc982599aa684be7969d7b90b1bd0e84' })));
+      for (const d of j.data || []) for (const v of d.values || []) if (I[v._id] && v.value !== '' && v.value != null && isFinite(+v.value)) R.push([I[v._id], d.code.slice(0, 4) + '-' + d.code.slice(4, 6), +v.value]);
+    }
+    const o = cnBuild(R, NOW); write('cnstat', o); return o.e + '까지 ' + R.length + '칸';
+  } catch (e) { meta.cnNo = NOW; console.log('국가통계국: ' + String(e.message).slice(0, 120)); return sd('GitHub 에서 받지 못함'); }
 }
 
 /* 1-2) 국채 금리 — 최근 45일은 날마다, 그 앞은 한 주에 하나 */
@@ -238,6 +266,7 @@ async function jp() {                                                           
   }
   if (L.length < +(process.env.JP_MIN || 3000)) throw new Error('EDINET 상장사 ' + L.length); L.sort((a, b) => (a[0] < b[0] ? -1 : 1)); write('jp', { t: NOW, ind, list: L }); return L.length + '곳';
 }
+/*<fin — seed/collect.js(브라우저)가 이 표시 사이를 그대로 가져다 씀. Node 전용 함수를 쓰지 말 것*/
 /* 분기·연간 실적: 보고서마다 '3개월'과 '누적'이 있고(은행·보험·증권 꼴은 누적만), 4분기 = 1년치 − 3분기 누적. 연결 재무제표가 있으면 연결, 없으면 별도 */
 const FIN_V = 1, FIN_N = 16, finShard = c => [...c].reduce((s, x) => (s * 31 + x.charCodeAt(0)) % 997, 7) % FIN_N;           // 앱의 ivFinS 와 같은 셈
 function finCols(h, q) {                                                                                               // 칸 이름 → [몇 달 전, 'm' 석 달 | 'c' 누적]
@@ -254,7 +283,7 @@ function finRead(buf, bs, C) {
       const nm = c[11].trim(); let k = (bs ? FIN_B : FIN_K)[c[10]], std = 1; if (!k && !bs) { const f = FIN_NM.find(x => x[0].test(nm)); if (!f) continue; k = f[1]; std = 0; } if (!k) continue;
       const p = +c[7].slice(0, 4) * 12 + +c[7].slice(5, 7) - 1, x = C[cd] ||= { f: +c[6] || 12, u: c[9] || 'KRW', s: [{}, {}], b: [null, null] };
       if (bs) { const v = num(c[12]); if (v != null) { const b = x.b[con]; if (!b || b.p < p) x.b[con] = { p, [k]: v }; else if (b.p === p) b[k] ??= v; } continue; }
-      cols.forEach((a, j) => { if (!a) return; const v = num(c[12 + j]); if (v == null) return; const y = p - a[0], r = (x.s[con][y] ||= { q: Q, m: {}, c: {}, z: {} }), id = a[1] + k, own = a[0] === 0; if (r[a[1]][k] != null && (r.z[id] >= (std ? 2 : 0) + (own ? 1 : 0))) return; r[a[1]][k] = v; r.z[id] = (std ? 2 : 0) + (own ? 1 : 0); });      // 표준 항목 · 그해 보고서 것이 먼저
+      cols.forEach((a, j) => { if (!a) return; const v = num(c[12 + j]); if (v == null) return; const y = p - a[0], r = (x.s[con][y] ||= { q: Q, m: {}, c: {}, z: {} }), id = a[1] + k, sp = (std ? 2 : 0) + (Q === 4 && a[0] === 0 ? 1 : 0); if (r[a[1]][k] != null && r.z[id] >= sp) return; r[a[1]][k] = v; r.z[id] = sp; });      // 표준 항목 먼저. 분기는 새 보고서가 고쳐 적은 값(회사를 떼어 낸 뒤에도 작년과 같은 기준), 1년치는 그해 사업보고서 값 — 새 파일부터 읽음
     }
   }
 }
@@ -269,17 +298,32 @@ function finOne(x) {
   const b = x.b[con] || x.b[con ? 0 : 1], cum = k => uk(S[L].c[k] ?? (q0 === 1 ? S[L].m[k] : null)), o = { e: ym(L), q: q0, c: con, r: R('r'), o: R('o'), n: R('n'), y: Y, d: [cum('r'), cum('o'), cum('n'), uk(yd)], t: t4.every(v => v != null) ? uk(t4.reduce((m, v) => m + v, 0)) : null, b: b ? [ym(b.p), uk(b.w ?? b.e), uk(b.e), uk(b.l)] : null };
   if (x.u !== 'KRW') o.u = x.u; return o.r.length || o.o.length || o.n.length ? o : null;
 }
+/*fin>*/
+const SEED = new URL('./seed/', import.meta.url), seedJ = f => { try { return JSON.parse(fs.readFileSync(new URL(f, SEED), 'utf8')); } catch { return null; } };
+function seedFin(pre, dir) {                                                                                           // 사용자 PC 브라우저로 모아 둔 조각(seed/<pre>-0~15.json)이 data 가지 것보다 새로우면 옮김
+  const m = seedJ(pre + '-meta.json'), old = read(dir + '/meta'); if (!m) return null; if (old && (old.sd || old.t) >= m.t) return '그대로 ' + old.n + '곳';
+  fs.mkdirSync(path.join(OUT, dir), { recursive: true }); for (const f of fs.readdirSync(SEED)) { const k = f.match(new RegExp('^' + pre + '-(\\d+|meta)\\.json$')); if (!k) continue; const j = seedJ(f); if (k[1] === 'meta') { j.sd = j.t; if (old && old.e > j.e) j.e = old.e; } else finKeep(j.m, read(dir + '/' + k[1])); write(dir + '/' + k[1], j); } return '씨앗 ' + m.n + '곳 · ' + m.e + '까지';
+}
+function finKeep(m, o) {                                                                                                // DART 열쇠로 먼저 들어온 것(더 새 분기·잠정 실적)은 지킴
+  for (const c in (o && o.m) || {}) if (!m[c] || o.m[c].e > m[c].e) m[c] = o.m[c]; else if (o.m[c].p && o.m[c].p.e > m[c].e) m[c].p = o.m[c].p;
+}
+function finSeed(why) { const r = seedFin('fin', 'fin'); if (!r) throw new Error(why); return r + ' (' + why + ')'; }
+function usFin() {                                                                                                     // 미국: SEC XBRL frames 를 브라우저로 모아 둔 것 (GitHub 에서는 SEC 가 막음)
+  const r = seedFin('finus', 'finus'), n = seedJ('us.json'), o = read('us'); if (n && !(o && o.t >= n.t)) write('us', n); if (!r) throw new Error('씨앗 없음'); return r;
+}
 async function fin() {
+  if (NOW - (meta.finNo || 0) < 7 * DAY) return finSeed('내려받기 쉬는 중');
   const h = await get(BASE.odart + '/disclosureinfo/fnltt/dwld/list.do'), Q = { FQ: 1, HY: 2, TQ: 3, FY: 4 }, F = [...h.matchAll(/download_ext002\('(\d{4})',\s*'(FQ|HY|TQ|FY)',\s*'(BS|PL)',\s*'(\d{4}_[1-4]Q_(?:BS|PL)_\d{14}\.zip)'\)/g)].map(m => ({ n: +m[1] * 4 + Q[m[2]], k: m[3], f: m[4] })).sort((a, b) => b.n - a.n);
   const PL = F.filter(x => x.k === 'PL').slice(0, 8), BS = F.filter(x => x.k === 'BS').slice(0, 2), src = [...PL, ...BS].map(x => x.f); if (PL.length < 8 || BS.length < 2) throw new Error('재무정보 목록이 비었음 ' + PL.length + '·' + BS.length);
   const old = read('fin/meta'); if (old && old.v === FIN_V && String(old.src) === String(src)) return '그대로 ' + old.n + '곳';
   const C = {}; for (const x of [...PL, ...BS]) {
-    const z = await get(BASE.odart + '/cmm/downloadFnlttZip.do?fl_nm=' + x.f, GAP * 2, true); if (z.length < 100 || z.readUInt32LE(0) !== 0x04034b50) throw new Error('재무정보 ' + x.f + ' 이 zip 이 아님 ' + z.length + ': ' + text(z.toString('utf8', 0, 3000)).slice(0, 110));
+    const z = await get(BASE.odart + '/cmm/downloadFnlttZip.do?fl_nm=' + x.f, GAP * 2, true); if (z.length < 100 || z.readUInt32LE(0) !== 0x04034b50) { meta.finNo = NOW; console.log('재무정보 ' + x.f + ' 이 zip 이 아님 ' + z.length + ': ' + text(z.toString('utf8', 0, 3000)).slice(0, 110)); return finSeed('GitHub 에서는 내려받기가 안 됨'); }
     finRead(z, x.k === 'BS', C);
   }
   const O = Array.from({ length: FIN_N }, () => ({})); let n = 0, e = ''; for (const c of Object.keys(C).sort()) { const r = finOne(C[c]); if (r) { O[finShard(c)][c] = r; n++; if (r.e > e) e = r.e; } }
-  if (n < +(process.env.FIN_MIN || 2000)) throw new Error('재무정보 회사 ' + n); fs.mkdirSync(path.join(OUT, 'fin'), { recursive: true }); O.forEach((m, i) => write('fin/' + i, { t: NOW, m })); write('fin/meta', { t: NOW, v: FIN_V, n, e, src }); return n + '곳 · ' + e + '까지';
+  if (n < +(process.env.FIN_MIN || 2000)) throw new Error('재무정보 회사 ' + n); fs.mkdirSync(path.join(OUT, 'fin'), { recursive: true }); O.forEach((m, i) => { finKeep(m, read('fin/' + i)); write('fin/' + i, { t: NOW, m }); }); write('fin/meta', { t: NOW, v: FIN_V, n, e, src }); return n + '곳 · ' + e + '까지';
 }
+function econ() { const n = seedJ('econ.json'), o = read('econ'); if (n && !(o && o.t >= n.t)) write('econ', n); return n ? '발표일 ' + n.t : '없음'; }                      // 새로 나온 경제 지표 발표일 (예약 작업이 seed/econ.json 에 적음)
 async function us() {                                                                                                  // [종목, 이름] 큰 회사부터 5,000곳
   if (secWait()) return 'SEC 쉬는 중'; let J; try { J = await get(BASE.sec + '/files/company_tickers.json', 300); } catch (e) { meta.secNo = NOW; throw e; }
   const L = [], seen = new Set(); for (const x of Object.values(JSON.parse(J))) { if (L.length >= 5000 || seen.has(x.cik_str) || !/^[A-Z][A-Z.-]{0,5}$/.test(x.ticker)) continue; seen.add(x.cik_str); L.push([x.ticker.replace('-', '_'), x.title.slice(0, 40)]); }
@@ -287,8 +331,8 @@ async function us() {                                                           
 }
 
 const did = {};
-for (const [k, f, h] of [['kr', kr, 166], ['jp', jp, 166], ['rate', rate, 20], ['yld', yld, 5], ['ipocal', ipocal, 5], ['disc', disc, 1.6], ['fin', fin, 20], ['us', us, 166], ['earn', earn, 1.6]]) {
+for (const [k, f, h] of [['kr', kr, 166], ['jp', jp, 166], ['rate', rate, 20], ['cnstat', cnstat, 20], ['yld', yld, 5], ['ipocal', ipocal, 5], ['disc', disc, 1.6], ['fin', fin, 20], ['finus', usFin, 1], ['us', us, 166], ['econ', econ, 1], ['earn', earn, 1.6]]) {
   if (!FORCE && NOW - (meta.ok[k] || 0) < h * 36e5) { did[k] = '쉼'; continue; }
-  try { did[k] = await f(); if (!/쉬는 중/.test(did[k])) meta.ok[k] = NOW; delete meta.err[k]; } catch (e) { meta.err[k] = [NOW, String(e.message).slice(0, 160)]; console.log('::warning::' + k + ': ' + String(e.message).slice(0, 200)); }
+  try { did[k] = await f(); if (!/^SEC 쉬는 중/.test(did[k])) meta.ok[k] = NOW; delete meta.err[k]; } catch (e) { meta.err[k] = [NOW, String(e.message).slice(0, 160)]; console.log('::warning::' + k + ': ' + String(e.message).slice(0, 200)); }
 }
 meta.t = NOW; meta.calls = calls; write('meta', meta); console.log('모음', JSON.stringify(did, null, 1), '요청', calls);

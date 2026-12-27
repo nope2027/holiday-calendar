@@ -1,6 +1,8 @@
 // DART 공시 모으기 (2026-12-27) — GitHub 작업 dart.yml 이 평일 매시간 돌림.
 // 결과: data 가지의 dart/*.json (앱 '투자 정보'가 raw 주소로 읽음)
 //   corp 상장사 코드·이름 · own 5% 대량보유 보고 · buy 자사주 결정 · ipo 공모주(증권신고서) · div 사업보고서 배당 · meta 마지막 실행
+//   fin  새 사업·반기·분기보고서를 낸 회사의 매출·영업이익·순이익·자본 → ../free/fin 조각에 이어 붙임 (보고서가 나온 날 저절로)
+//   pre  실적 발표 당일 숫자: 영업(잠정)실적 공시 · 매출/손익 30%(15%) 변동 공시의 원문 → 같은 조각의 p (잠정)
 // 열쇠는 저장소 Secrets 의 DART_KEY 로만 받고, 기록·오류 글에는 절대 찍지 않는다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,11 +57,12 @@ async function list(q) {                         // 공시검색 — 여러 쪽 
 }
 
 /* 상장사 코드 ↔ DART 고유번호 (한 주에 한 번) — zip 안의 CORPCODE.xml 하나 */
-function unzipOne(b) {
+function unzipRaw(b) {
   let e = b.length - 22; while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('corpCode: zip 아님');
   const c = b.readUInt32LE(e + 16), m = b.readUInt16LE(c + 10), z = b.readUInt32LE(c + 20), o = b.readUInt32LE(c + 42), s = o + 30 + b.readUInt16LE(o + 26) + b.readUInt16LE(o + 28);
-  const d = b.subarray(s, s + z); return (m === 8 ? zlib.inflateRawSync(d) : d).toString('utf8');
+  const d = b.subarray(s, s + z); return m === 8 ? zlib.inflateRawSync(d) : d;
 }
+const unzipOne = b => unzipRaw(b).toString('utf8');
 async function corp() {
   let c = read('corp'); if (c && Date.now() - c.t < 7 * 864e5) return c;
   const z = await raw('corpCode.xml', {});
@@ -149,10 +152,94 @@ async function div(C) {
   L.sort((a, b) => (b.y || 0) - (a.y || 0)); write('div', { t: Date.now(), made: Date.now(), y, n: codes.length, list: L }); return L.length;
 }
 
+/* 분기·연간 실적 — 새 정기보고서를 낸 회사만 그때그때 (단일회사 전체 재무제표). 조각 모양은 free.mjs 의 finOne 과 같음 */
+const FREE = path.join(OUT, '..', 'free'), finShard = c => [...c].reduce((s, x) => (s * 31 + x.charCodeAt(0)) % 997, 7) % 16;
+const FK = { 'ifrs-full_Revenue': 'r', dart_OperatingIncomeLoss: 'o', 'ifrs-full_ProfitLossFromOperatingActivities': 'o', 'ifrs-full_ProfitLoss': 'n', 'ifrs-full_ProfitLossAttributableToOwnersOfParent': 'w' }, FB = { 'ifrs-full_EquityAttributableToOwnersOfParent': 'w', 'ifrs-full_Equity': 'e', 'ifrs-full_Liabilities': 'l' };
+const FN = [[/^(?:[IⅠ1]\s*\.?\s*)?(?:매출액?|영업수익|수익\(매출액\)|매출액\(영업수익\)|영업수익\(매출액\))$/, 'r'], [/^(?:[IVXⅠ-Ⅹ\d]+\s*\.?\s*)?영업(?:이익|손실|손익)(?:\(손실\)|\(이익\))?$/, 'o'], [/^(?:[IVXⅠ-Ⅹ\d]+\s*\.?\s*)?(?:연결)?(?:당기|분기|반기)순(?:이익|손실|손익)(?:\(손실\)|\(이익\))?$/, 'n']];
+const uk = v => { if (v == null) return null; const x = v / 1e8, a = Math.abs(x); return a >= 100 ? Math.round(x) : +x.toFixed(a >= 10 ? 1 : 2); }, ym = p => Math.floor(p / 12) + '-' + String(p % 12 + 1).padStart(2, '0'), pm = e => +e.slice(0, 4) * 12 + +e.slice(5) - 1;
+function finParse(L) {                           // 응답 → { m 석 달(사업보고서는 1년), c 누적, pw 작년 같은 때까지 누적(지배), b 자본·부채 }
+  const v = { m: {}, c: {}, z: {}, b: {}, pw: null, u: '' };
+  for (const x of L) {
+    v.u ||= x.currency || ''; if (x.sj_div === 'BS') { const k = FB[x.account_id]; if (k) v.b[k] ??= num(x.thstrm_amount); continue; } if (x.sj_div !== 'IS' && x.sj_div !== 'CIS') continue;
+    let k = FK[x.account_id], s = 2; if (!k) { const f = FN.find(f => f[0].test(String(x.account_nm || '').trim())); if (!f) continue; k = f[1]; s = 1; }
+    const a = num(x.thstrm_amount), c = num(x.thstrm_add_amount); if ((a == null && c == null) || (v.z[k] || 0) >= s) continue; v.z[k] = s; v.m[k] = a; v.c[k] = c; if (k === 'w') v.pw = num(x.frmtrm_add_amount) ?? num(x.frmtrm_q_amount);
+  }
+  return v;
+}
+function finApply(o, p, q, v, con) {             // 이어 붙이기: 4분기 = 1년치 − 3분기 누적
+  if (o && pm(o.e) > p) return o; if (o && o.c !== con) o = null;                                          // 옛 보고서 정정은 둠 · 연결↔별도가 바뀌면 새로
+  const K = ['r', 'o', 'n', 'w'], bank = v.m.r == null && v.c.r == null, cum = k => v.c[k] ?? (q === 1 || q === 4 || bank ? v.m[k] : null), e0 = o ? pm(o.e) : 0, same = o && e0 === p, prev = o && e0 === p - 3 && o.q === q - 1 ? o.d : null;
+  const one = (k, i) => { if (q < 4 && !bank && v.m[k] != null) return uk(v.m[k]); const c = cum(k); if (c == null) return null; if (q === 1) return uk(c); return prev && prev[i] != null ? uk(c - prev[i] * 1e8) : same && o[k] ? o[k][0] ?? null : null; };
+  const n = o || { r: [], o: [], n: [], y: [] }, gap = o && !same ? Math.max(0, (p - e0) / 3 - 1) : 0, R = k => { const i = K.indexOf(k), x = one(k, i), a = [x, ...Array(gap).fill(null), ...(same ? n[k].slice(1) : n[k])].slice(0, 9); while (a.length && a[a.length - 1] == null) a.pop(); return a; };
+  const d = K.map(k => uk(cum(k) ?? (k === 'w' ? cum('n') : null))), y = q === 4 ? [[ym(p), d[0], d[1], d[2], d[3]], ...n.y.filter(a => a[0] !== ym(p))].slice(0, 4) : n.y, fy = y.find(a => pm(a[0]) === p - q * 3), r = { e: ym(p), q, c: con, r: R('r'), o: R('o'), n: R('n'), y, d };
+  r.t = q === 4 ? d[3] : fy && d[3] != null && v.pw != null ? uk((fy[4] + d[3]) * 1e8 - v.pw) : [0, 1, 2, 3].every(i => r.n[i] != null) ? uk((r.n[0] + r.n[1] + r.n[2] + r.n[3]) * 1e8) : null;
+  r.b = v.b.e != null || v.b.w != null ? [ym(p), uk(v.b.w ?? v.b.e), uk(v.b.e ?? v.b.w), uk(v.b.l)] : n.b || null; if (v.u && v.u !== 'KRW') r.u = v.u; if (o && o.p && pm(o.p.e) > p) r.p = o.p; return r.n.length || r.o.length ? r : o;
+}
+async function fin(C) {
+  const J = n => { try { return JSON.parse(fs.readFileSync(path.join(FREE, n + '.json'), 'utf8')); } catch { return null; } }, KR = J('kr'), mt = J('fin/meta'); if (!KR || !mt) return '조각 없음';
+  const st = read('finq') || { seen: [], todo: [] }, seen = new Set(st.seen), fm = new Map(KR.list.map(x => [x[0], x[4] || 12])), S = {};
+  for (const f of (await list({ bgn_de: back(st.t ? 5 : 45), end_de: back(0), pblntf_ty: 'A' })).reverse()) {
+    const m = f.report_nm.match(/(?:사업|반기|분기)보고서\s*\((\d{4})\.(\d\d)\)/), c = f.stock_code?.trim(); if (!c || !m || seen.has(f.rcept_no) || !fm.has(c)) continue; seen.add(f.rcept_no); st.todo.push([f.rcept_no, c, f.corp_code, +m[1], +m[2], 0]);
+  }
+  let n = 0, no = 0; const lim = +(process.env.FIN_LIM || 600);
+  while (st.todo.length && n + no < lim) {
+    const T = st.todo.shift(), [, c, cc, y, m] = T, q = 4 - ((fm.get(c) - m + 12) % 12) / 3, p = y * 12 + m - 1; if (![1, 2, 3, 4].includes(q)) { no++; continue; }
+    const Q = { corp_code: cc, bsns_year: Math.floor((p - (3 * q - 1)) / 12), reprt_code: ['', '11013', '11012', '11014', '11011'][q] }; let L = null, con = 1;
+    try { L = await api('fnlttSinglAcntAll', { ...Q, fs_div: 'CFS' }); if (!L) { con = 0; L = await api('fnlttSinglAcntAll', { ...Q, fs_div: 'OFS' }); } } catch (e) { if (e instanceof KeyError) { st.todo.unshift(T); break; } no++; if (++T[5] < 4) st.todo.push(T); continue; }
+    if (!L) { no++; if (++T[5] < 30) st.todo.push(T); if (st.todo.every(x => x[5])) break; continue; }                 // 아직 정리 전(보통 몇 시간) — 다음 시간에 다시
+    const i = finShard(c), s = S[i] ||= J('fin/' + i) || { m: {} }, r = finApply(s.m[c], p, q, finParse(L.list), con); if (r) { s.m[c] = r; if (r.e > mt.e) mt.e = r.e; n++; }
+  }
+  for (const i in S) fs.writeFileSync(path.join(FREE, 'fin', i + '.json'), JSON.stringify({ t: Date.now(), m: S[i].m }));
+  if (n) fs.writeFileSync(path.join(FREE, 'fin', 'meta.json'), JSON.stringify({ ...mt, t: Date.now(), api: Date.now() }));
+  write('finq', { t: Date.now(), seen: [...seen].slice(-6000), todo: st.todo, list: [] }); return n + '곳 (남은 것 ' + st.todo.length + ')';
+}
+
+/* 발표 당일 숫자 — ① 영업(잠정)실적(공정공시) = 이번 석 달 ② 매출액또는손익구조30%(대규모법인은15%)이상변동 = 1년치 (4분기 = 1년 − 3분기 누적)
+   거래소 서식은 칸 차례가 늘 같아서(삼성전자·아모레퍼시픽·유비온 원문으로 확인, 2026-12-27) 칸 글자만 읽음. 정기보고서가 나오면 위 fin 이 확정 숫자로 바꿈 */
+const cellT = h => h.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const UNIT = { 조: 1e12, 억: 1e8, 백만: 1e6, 천: 1e3, '': 1 }, DAYK = /^\d{4}-\d\d-\d\d$/, nv = s => num(String(s ?? '').replace(/^\s*[△▲]\s*/, '-').replace(/^\((.+)\)$/, '-$1')), days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+function preParse(x) {                           // → { e '2026-12', k 'q' 석 달 | 'y' 1년, con 연결 1·별도 0 (모르면 null), r, o, n 원 }
+  const C = [...x.matchAll(/<(TD|TH|TE|TU)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => cellT(m[2])), unit = i => { const m = (C.slice(i).find(c => /단위\s*[:：]/.test(c)) || '').match(/단위\s*[:：]\s*(조|억|백만|천)?\s*원/); return m ? UNIT[m[1] || ''] : null; };
+  const y0 = C.findIndex(c => /^3\.\s*매출액\s*또는\s*손익구조\s*변동\s*내용/.test(c)), out = (e, k, con, u, f) => { const v = { e, k, con }; for (const [n, r] of [['r', /^-?\s*매출액(\s*\(.*\))?$/], ['o', /^-?\s*영업이익$/], ['n', /^-?\s*당기순이익$/]]) { const a = f(r); v[n] = a == null ? null : a * u; } return v.r != null || v.o != null || v.n != null ? v : null; };
+  if (y0 >= 0) {
+    const g = r => { const i = C.findLastIndex((c, i) => i < y0 && r.test(c)); return i < 0 ? '' : C[i + 1]; }, a = g(/^-?\s*시작일$/), b = g(/^-?\s*종료일$/), t = g(/재무제표의\s*종류/), u = unit(y0); if (!DAYK.test(a) || !DAYK.test(b) || days(a, b) < 350 || days(a, b) > 380 || !u) return null;
+    return out(b.slice(0, 7), 'y', /연결/.test(t) ? 1 : 0, u, r => { const i = C.findIndex((c, i) => i > y0 && r.test(c)); return i < 0 ? null : nv(C[i + 1]); });
+  }
+  const i = C.findIndex((c, i) => c === '당기실적' && DAYK.test(C[i + 1] || '') && DAYK.test(C[i + 3] || '')); if (i < 0) return null;
+  const a = C[i + 1], b = C[i + 3], u = unit(i); if (days(a, b) < 85 || days(a, b) > 95 || !u) return null;                                       // 한 달치·반년치만 낸 것은 뺌
+  return out(b.slice(0, 7), 'q', null, u, r => { const j = C.findIndex((c, j) => j > i && r.test(c) && C[j + 1] === '당해실적'); return j < 0 ? null : nv(C[j + 2]); });
+}
+function preApply(o, v, f) {                     // 확정 분기 바로 다음 분기만, 연결은 연결끼리
+  if (!o || pm(v.e) !== pm(o.e) + 3 || v.con !== o.c || (v.k === 'y' && o.q !== 3)) return false;
+  const P = o.p && o.p.e === v.e ? o.p : {}, p = { e: v.e, d: dash(f.rcept_dt), no: f.rcept_no };
+  for (const [k, i] of [['r', 0], ['o', 1], ['n', 2]]) { const x = v[k] == null ? null : v.k === 'q' ? uk(v[k]) : o.d[i] == null ? null : uk(v[k] - o.d[i] * 1e8); p[k] = x ?? P[k] ?? null; }
+  const y = v.k === 'y' ? [uk(v.r), uk(v.o), uk(v.n)] : null; if (y || P.y) p.y = y || P.y; o.p = p; return true;
+}
+async function pre(C) {
+  const J = n => { try { return JSON.parse(fs.readFileSync(path.join(FREE, n + '.json'), 'utf8')); } catch { return null; } }, mt = J('fin/meta'); if (!mt) return '조각 없음';
+  const st = read('preq') || { seen: [], todo: [] }, seen = new Set(st.seen), b = back(st.t ? 3 : 10), e = back(0), S = {}, F = [];
+  for (const t of ['I002', 'I001']) F.push(...await list({ bgn_de: b, end_de: e, pblntf_ty: 'I', pblntf_detail_ty: t }));
+  for (const f of F.sort((x, y) => (x.rcept_no < y.rcept_no ? -1 : 1))) {
+    const r = f.report_nm.replace(/\s/g, ''), c = f.stock_code?.trim(); if (!c || seen.has(f.rcept_no) || /자회사/.test(r) || !/영업\(잠정\)실적|매출액또는손익구조/.test(r)) continue;
+    seen.add(f.rcept_no); st.todo.push([{ rcept_no: f.rcept_no, rcept_dt: f.rcept_dt }, c, /영업\(잠정\)실적/.test(r) ? (/연결/.test(r) ? 1 : 0) : null, 0]);
+  }
+  let n = 0, no = 0; const L = st.todo; st.todo = [];
+  for (const T of L) {
+    const [f, c, con] = T; if (n + no >= +(process.env.PRE_LIM || 500)) { st.todo.push(T); continue; }
+    try {
+      const z = await raw('document.xml', { rcept_no: f.rcept_no }); if (z.length < 100 || z.readUInt16LE(0) !== 0x4b50) { const m = z.toString('utf8', 0, 600).match(/status\W+(\d{3})/); if (m && ['010', '011', '012', '020', '800', '901'].includes(m[1])) throw new KeyError('document ' + m[1]); throw new Error('원문 없음'); }
+      const d = unzipRaw(z), x = /euc-kr|ks_c_5601/i.test(d.toString('latin1', 0, 1500)) || d.toString('utf8').includes('\ufffd') ? new TextDecoder('euc-kr').decode(d) : d.toString('utf8'), v = preParse(x); if (!v) { no++; continue; } if (con != null) v.con = con;
+      const i = finShard(c), s = S[i] ||= J('fin/' + i) || { m: {} }; if (preApply(s.m[c], v, f)) n++; else { no++; if (!n) delete S[i]; }
+    } catch (e) { if (e instanceof KeyError) { st.todo.push(T); break; } no++; if (++T[3] < 6) st.todo.push(T); }                                      // 원문이 아직 안 올라왔으면 다음 시간에
+  }
+  if (n) { for (const i in S) fs.writeFileSync(path.join(FREE, 'fin', i + '.json'), JSON.stringify({ t: Date.now(), m: S[i].m })); fs.writeFileSync(path.join(FREE, 'fin', 'meta.json'), JSON.stringify({ ...mt, t: Date.now(), api: Date.now() })); }
+  write('preq', { t: Date.now(), seen: [...seen].slice(-6000), todo: st.todo, list: [] }); return n + '곳 (안 쓴 것 ' + no + ', 남은 것 ' + st.todo.length + ')';
+}
+
 const did = {}, bad = [];
 try {
   const C = await corp(); did.corp = C.list.length;
-  for (const [k, f] of [['own', own], ['buy', buy], ['ipo', ipo], ['div', () => div(C)]]) {
+  for (const [k, f] of [['own', own], ['buy', buy], ['ipo', ipo], ['div', () => div(C)], ['fin', () => fin(C)], ['pre', () => pre(C)]]) {
     try { did[k] = await f(); } catch (e) { if (e instanceof KeyError) throw e; bad.push(k + ': ' + e.message); }
   }
 } catch (e) { bad.push(String(e.message).split(KEY).join('***')); }
