@@ -1,12 +1,17 @@
-# DART(금융감독원 전자공시) 자료 모으기 → data 가지 dart/*.json — 앱 '투자 정보'의 지분 변동·자사주·공모주·배당
-# 켜는 법: OpenDART 에서 인증키(무료)를 받아 이 저장소 Settings › Secrets and variables › Actions › New repository secret 에
-#          이름 DART_KEY 로 넣기. 열쇠가 없으면 아무 일도 하지 않고 끝남.
-name: DART 공시 모으기
+# 공식 자료 모으기 → data 가지 free/*.json · dart/*.json — 앱 '투자 정보'가 읽음 (저절로 새로워짐)
+#   열쇠 없이: 청약 달력 · 최근 공시(지분·자사주·배당·증자) · 실적 발표일(한국 DART · 미국 SEC) · 한국·일본 기준금리(BIS)  → .github/free.mjs
+#   DART 열쇠가 있으면: 지분 몇 % → 몇 % · 자사주 금액 · 배당금 · 공모가 까지  → .github/dart.mjs
+#     켜는 법: OpenDART 에서 인증키(무료)를 받아 이 저장소 Settings › Secrets and variables › Actions › New repository secret 에 이름 DART_KEY 로 넣기
+name: 공식 자료 모으기
 
 on:
   schedule:
     - cron: '23 0-11 * * 1-5'      # 평일 09:23 ~ 20:23 (한국 시각) 매시간 — GitHub 사정으로 늦을 수 있음
+    - cron: '41 22 * * *'          # 날마다 07:41 — 밤사이 미국 실적 · 기준금리
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/free.mjs', '.github/dart.mjs', '.github/seed/**', '.github/workflows/dart.yml']
 
 permissions:
   contents: write
@@ -20,31 +25,34 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - name: 열쇠가 있는지
+      - uses: actions/checkout@v4
+
+      - name: DART 열쇠가 있는지
         id: key
         env:
           K: ${{ secrets.DART_KEY }}
         run: |
           if [ -n "$K" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"
-          else echo "::notice::DART_KEY 가 아직 없어서 쉽니다 (Settings › Secrets and variables › Actions)"; fi
-
-      - uses: actions/checkout@v4
-        if: steps.key.outputs.ok == '1'
+          else echo "::notice::DART_KEY 가 아직 없어서 열쇠 없이 되는 것만 모읍니다"; fi
 
       - name: 지난 자료 (data 가지)
-        if: steps.key.outputs.ok == '1'
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           if git fetch -q --depth 1 origin data; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/out"; else echo "data 가지가 처음"; fi
 
-      - name: 모으기
+      - name: 열쇠 없이 모으기
+        env:
+          FORCE: ${{ github.event_name != 'schedule' && '1' || '' }}
+        run: node .github/free.mjs "$RUNNER_TEMP/out/free"
+
+      - name: DART 열쇠로 모으기
         if: steps.key.outputs.ok == '1'
+        continue-on-error: true
         env:
           DART_KEY: ${{ secrets.DART_KEY }}
         run: node .github/dart.mjs "$RUNNER_TEMP/out/dart"
 
       - name: data 가지에 올리기 (늘 커밋 하나만 — 저장소가 커지지 않게)
-        if: steps.key.outputs.ok == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -53,5 +61,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
-          git commit -q -m "DART 자료 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          git commit -q -m "자료 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
