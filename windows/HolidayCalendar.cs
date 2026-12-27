@@ -611,6 +611,7 @@ namespace HolidayCalendar
                 case "resetPosition": ResetPosition(); EnsureOnScreen(); break;
                 case "exit": ExitApp(); break;
                 case "open": OpenNews(JsonString(json, "url")); break;
+                case "link": OpenLink(JsonString(json, "url")); break;
             }
         }
 
@@ -645,7 +646,8 @@ namespace HolidayCalendar
                 ",\"layout\":\"" + st.Layout + "\"" +
                 ",\"w\":" + LogicalSize().Width.ToString(CultureInfo.InvariantCulture) +
                 ",\"h\":" + LogicalSize().Height.ToString(CultureInfo.InvariantCulture) +
-                ",\"compact\":" + (st.Compact ? "true" : "false") + "}";
+                ",\"compact\":" + (st.Compact ? "true" : "false") +
+                ",\"links\":true}";                         // 화면이 'link' 메시지를 써도 되는 프로그램인지 (2026-12-27부터)
             try { core.PostWebMessageAsJson(json); } catch (Exception ex) { Log.Write(ex); }
         }
 
@@ -975,6 +977,16 @@ namespace HolidayCalendar
             string h = u.Host.ToLowerInvariant();
             foreach (string d in NewsHosts)
                 if (h == d || h.EndsWith("." + d, StringComparison.Ordinal)) { OpenExternal(u.AbsoluteUri); return; }
+        }
+
+        // 투자 정보의 출처 링크: 화면 파일(data.js)에 적어 둔 주소를 누를 때만 이 메시지로 옴 — https 만 기본 브라우저로
+        static void OpenLink(string url)
+        {
+            Uri u;
+            url = (url ?? "").Replace("\\u0026", "&").Replace("\\/", "/");
+            if (url.Length == 0 || url.Length > 2000 || !Uri.TryCreate(url, UriKind.Absolute, out u)) return;
+            if (u.Scheme != Uri.UriSchemeHttps || u.HostNameType != UriHostNameType.Dns || u.Host.IndexOf('.') < 0 || u.UserInfo.Length > 0) return;
+            OpenExternal(u.AbsoluteUri);
         }
 
         static void OpenExternal(string target)
