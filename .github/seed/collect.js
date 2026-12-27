@@ -30,27 +30,33 @@ HC.kr = async () => {
 
 /* ── 미국: ① https://www.sec.gov/files/company_tickers.json 화면에서 HC.names() → window.name ② https://data.sec.gov/api/xbrl/frames/… 화면에서 HC.us(이름표) ── */
 HC.names = () => { const J = JSON.parse(document.body.innerText), L = [], seen = new Set(); for (const x of Object.values(J)) { if (L.length >= 5000 || seen.has(x.cik_str) || !/^[A-Z][A-Z.-]{0,5}$/.test(x.ticker)) continue; seen.add(x.cik_str); L.push([x.ticker.replace('-', '_'), x.title.slice(0, 44), x.cik_str]); } return L; };
-const REV = ['RevenuesNetOfInterestExpense', 'Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'RevenueFromContractWithCustomerIncludingAssessedTax'], INC = ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'], OP = 'OperatingIncomeLoss', OLD = { XOM: 34088 };      // OLD = 법인을 옮겨 번호가 바뀐 회사의 옛 번호
+const REV = ['RevenuesNetOfInterestExpense', 'Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'RevenueFromContractWithCustomerIncludingAssessedTax'], INC = ['NetIncomeLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic', 'ProfitLoss'], OP = 'OperatingIncomeLoss', OLD = { XOM: 34088 };      // OLD = 법인을 옮겨 번호가 바뀐 회사의 옛 번호
 const sec = async p => { for (let i = 0; ; i++) { try { const r = await fetch('https://data.sec.gov/api/xbrl/' + p); if (r.status === 404) return null; if (r.ok) return await r.json(); throw new Error(r.status); } catch (e) { if (i >= 3) throw new Error('SEC ' + p + ' ' + e.message); await nap(2500 * (i + 1)); } } };
 const ymOf = s => { let [y, m, d] = s.split('-').map(Number); if (d <= 7) { m--; if (!m) { m = 12; y--; } } return y * 12 + m - 1; };           // 분기 끝 달 (다음 달 첫 주에 끝나는 회사는 앞 달로)
-function span(L) {                               // [[시작, 끝, 값]…] → 분기 q · 1년 y. 분기는 75~125일(12~17주 분기까지), 없는 분기는 누적끼리 빼서
-  const q = {}, y = {}, G = {}, U = {}; for (const x of L || []) U[x[0] + x[1]] = x;
-  for (const [s, e, v] of Object.values(U)) { const d = (T(e) - T(s)) / DAY; if (d > 75 && d < 125) q[ymOf(e)] = { s, e, v }; else if (d > 340 && d < 385) y[ymOf(e)] = { s, e, v }; if (d > 75 && d < 385) (G[Math.round(T(s) / DAY / 9)] ||= []).push([s, e, v]); }
-  for (const g of Object.values(G)) { g.sort((a, b) => T(a[1]) - T(b[1])); for (let i = 1; i < g.length; i++) { const d = (T(g[i][1]) - T(g[i - 1][1])) / DAY, p = ymOf(g[i][1]); if (d > 75 && d < 125 && !q[p]) q[p] = { s: new Date(T(g[i - 1][1]) + DAY).toISOString().slice(0, 10), e: g[i][1], v: g[i][2] - g[i - 1][2] }; } }
-  for (const [s, e, v] of Object.values(U).sort((a, b) => T(a[1]) - T(b[1]))) {                                               // 반년·9달·1년 누적에서 한 분기만 비면 나머지를 빼서 채움
-    const d = (T(e) - T(s)) / DAY, k = Math.round(d / 91.3); if (d < 160 || d > 385) continue; const I = Object.values(q).filter(x => x.s && T(x.s) >= T(s) - 9 * DAY && T(x.e) <= T(e) + 4 * DAY); if (I.length !== k - 1) continue;
-    const p0 = ymOf(e), p = Array.from({ length: k }, (_, i) => p0 - 3 * i).find(p => !I.some(x => Math.abs(ymOf(x.e) - p) <= 1)); if (p != null && !q[p]) q[p] = { s: '', e: ym(p) + '-28', v: v - I.reduce((m, x) => m + x.v, 0) };
+function span(L, rev) {                          // [[시작, 끝, 값]…] → 분기 q · 1년 y. 분기는 75~125일(12~17주 분기까지), 없는 분기는 누적끼리 빼서
+  const q = {}, y = {}, U = {}, G = {}, bad = new Set(); for (const x of L || []) U[x[0] + x[1]] = x; const A = Object.values(U).map(([s, e, v]) => ({ s, e, v, d: (T(e) - T(s)) / DAY })).filter(x => x.d > 75 && x.d < 385);
+  for (const x of A) if (x.d < 125) q[ymOf(x.e)] = x; else if (x.d > 340) y[ymOf(x.e)] = x;
+  for (const p in y) {
+    const Y = y[p], o = Object.values(q).filter(x => x !== q[p] && T(x.s) >= T(Y.s) - 4 * DAY && T(x.e) <= T(Y.e) + 4 * DAY), t = o.reduce((m, x) => m + x.v, 0);
+    if (q[p] && o.length && Math.abs(q[p].v - Y.v) <= Math.abs(Y.v) * 0.02 && Math.abs(t) > Math.abs(Y.v) * 0.2) delete q[p];           // 사업보고서의 4분기 칸에 1년치를 잘못 단 회사
+    if (rev && o.length > 1 && o.every(x => x.v > 0) && t > Y.v * 1.01) { bad.add(Y); delete y[p]; }                                  // 1년 매출이 분기 합보다 작으면 딴 항목
+  }
+  for (const x of A) if (!bad.has(x)) (G[Math.round(T(x.s) / DAY / 9)] ||= []).push(x);
+  for (const g of Object.values(G)) { g.sort((a, b) => T(a.e) - T(b.e)); for (let i = 1; i < g.length; i++) { const d = (T(g[i].e) - T(g[i - 1].e)) / DAY, p = ymOf(g[i].e); if (d > 75 && d < 125 && !q[p]) q[p] = { s: new Date(T(g[i - 1].e) + DAY).toISOString().slice(0, 10), e: g[i].e, v: g[i].v - g[i - 1].v }; } }
+  for (const x of A.filter(x => x.d >= 160 && !bad.has(x)).sort((a, b) => T(a.e) - T(b.e))) {                                         // 반년·9달·1년 누적에서 한 분기만 비면 나머지를 빼서 채움
+    const k = Math.round(x.d / 91.3), I = Object.values(q).filter(z => z.s && T(z.s) >= T(x.s) - 9 * DAY && T(z.e) <= T(x.e) + 4 * DAY); if (I.length !== k - 1) continue;
+    const p0 = ymOf(x.e), p = Array.from({ length: k }, (_, i) => p0 - 3 * i).find(p => !I.some(z => Math.abs(ymOf(z.e) - p) <= 1)); if (p != null && !q[p]) q[p] = { s: '', e: ym(p) + '-28', v: x.v - I.reduce((m, z) => m + z.v, 0) };
   }
   return { q, y };
 }
 const near = (m, p) => m[p] || m[p - 1] || m[p + 1];
 function usOne(V, eq) {                          // V = { 개념: [[시작, 끝, 값]…] }, eq = [끝, 자본]
-  const S = {}; for (const k in V) S[k] = span(V[k]); const Lq = Math.max(0, ...INC.flatMap(k => Object.keys((S[k] || { q: {} }).q).map(Number))); if (!Lq || ym(Lq) < ym(new Date().getUTCFullYear() * 12 + new Date().getUTCMonth() - 9)) return null;
-  const sc = k => (S[k] ? [0, 1, 2, 3, 4].filter(i => near(S[k].q, Lq - 3 * i)).length : 0), best = L => { let b = L[0], m = -1; for (const k of L) if (sc(k) > m) { m = sc(k); b = k; } return m > 0 ? S[b] : { q: {}, y: {} }; };
-  const sc2 = X => [0, 1, 2, 3, 4].filter(i => near(X.q, Lq - 3 * i)).length;
-  const fill = (X, L) => { for (const k of L) { const Z = S[k], c = Z && Z !== X ? Object.keys(Z.q).filter(p => X.q[p]) : []; if (c.length && c.every(p => Math.abs(Z.q[p].v - X.q[p].v) <= Math.abs(X.q[p].v) * 0.01)) X = { q: { ...Z.q, ...X.q }, y: { ...Z.y, ...X.y } }; } return X; };      // 매출 항목 이름을 바꾼 회사: 겹치는 분기가 같을 때만 이어 붙임
-  const R = fill(best(REV), REV), O = best([OP]), N = best(INC);
-  const mid = X => { const a = [0, 1, 2, 3, 4].map(i => near(X.q, Lq - 3 * i)).filter(Boolean).map(x => x.v).sort((a, b) => a - b); return a.length ? a[a.length >> 1] : null; }, mr = mid(R), mn = mid(N); if (mr != null && ((mn > 0 && mr < mn * 0.5) || (sc2(R) <= 1 && sc2(N) >= 4))) { R.q = {}; R.y = {}; }      // 은행처럼 매출 항목이 따로 없는 회사의 엉뚱한 작은 값은 버림
+  const S = {}; for (const k in V) S[k] = span(V[k], REV.includes(k)); const Lq = Math.max(0, ...INC.flatMap(k => Object.keys((S[k] || { q: {} }).q).map(Number))); if (!Lq || ym(Lq) < ym(new Date().getUTCFullYear() * 12 + new Date().getUTCMonth() - 9)) return null;
+  const none = { q: {}, y: {} }, sc = X => [0, 1, 2, 3, 4].filter(i => near(X.q, Lq - 3 * i)).length;
+  const fill = (X, L) => { for (const k of L) { const Z = S[k], c = Z && Z !== X ? Object.keys(Z.q).filter(p => X.q[p]) : []; if (c.length && c.every(p => Math.abs(Z.q[p].v - X.q[p].v) <= Math.abs(X.q[p].v) * 0.01)) X = { q: { ...Z.q, ...X.q }, y: { ...Z.y, ...X.y } }; } return X; };      // 항목 이름을 바꾼 회사: 겹치는 분기가 모두 같을 때만 이어 붙임
+  const close = (X, rev) => { const q = { ...X.q }; for (const p0 in X.y) { const p = +p0, a = [3, 6, 9].map(k => near(q, p - k)); if (near(q, p) || !a.every(Boolean)) continue; const v = X.y[p0].v - a.reduce((m, x) => m + x.v, 0); if (!rev || v > 0) q[p] = { s: '', e: X.y[p0].e, v }; } return { q, y: X.y }; };      // 이어 붙인 뒤 4분기가 비면 1년치에서 뺌
+  const pick = L => { let b = none, m = 0; for (const k of L) { if (!S[k]) continue; const X = close(fill(S[k], L), L === REV), n = sc(X); if (n > m) { m = n; b = X; } } return b; }, R = pick(REV), O = pick([OP]), N = pick(INC);                              // 빈 분기가 적은 것, 같으면 앞의 것 (순이익은 지배주주 몫 먼저)
+  const mid = X => { const a = [0, 1, 2, 3, 4].map(i => near(X.q, Lq - 3 * i)).filter(Boolean).map(x => x.v).sort((a, b) => a - b); return a.length ? a[a.length >> 1] : null; }, mr = mid(R), mn = mid(N); if (mr != null && ((mn > 0 && mr < mn * 0.5) || (sc(R) <= 1 && sc(N) >= 4))) { R.q = {}; R.y = {}; }      // 은행처럼 매출 항목이 따로 없는 회사의 엉뚱한 작은 값은 버림
   const row = X => { const a = []; for (let i = 0; i < 9; i++) { const x = near(X.q, Lq - 3 * i); a.push(x ? uk(x.v) : null); } while (a.length && a[a.length - 1] == null) a.pop(); return a; };
   const Y = Object.keys(N.y).map(Number).sort((a, b) => b - a).slice(0, 4), fy = Y[0] ?? null, g = fy == null ? 0 : ((Lq - fy) % 12 + 12) % 12, q0 = fy == null ? 4 : g === 0 ? 4 : Math.round(g / 3) || 4, sum = (X, n) => { let t = 0; for (let i = 0; i < n; i++) { const x = near(X.q, Lq - 3 * i); if (!x) return null; t += x.v; } return uk(t); };
   const v = (X, p) => { const x = near(X.y, p); return x ? uk(x.v) : null; }, d = [sum(R, q0), sum(O, q0), sum(N, q0)];
@@ -62,7 +68,8 @@ function odd(r) {                                // 회사별 자료로 다시 �
   const pm = e => +e.slice(0, 4) * 12 + +e.slice(5) - 1, ny = r.y.map(y => Math.abs(y[3] ?? NaN)).filter(v => v >= 0).sort((a, b) => a - b), my = ny[ny.length >> 1] || 0;
   return r.y.some(y => {
     if (y[3] != null && my > 0.05 && Math.abs(y[3]) < my * 0.002) return true; const i = Math.round((pm(r.e) - pm(y[0])) / 3), s3 = a => [1, 2, 3].map(j => a[i + j]).reduce((m, v) => (m == null || v == null ? null : m + v), 0), a = s3(r.r), b = s3(r.n);
-    return (a > 0.05 && y[1] != null && (y[1] < a * 0.8 || y[1] > a * 2.6)) || (b != null && Math.abs(b) > 0.05 && y[3] != null && (Math.abs(y[3]) < Math.abs(b) * 0.02 || Math.abs(y[3]) > Math.abs(b) * 40));
+    return (a > 0.05 && y[1] != null && (y[1] < a * 0.8 || y[1] > a * 2.6)) || (b != null && Math.abs(b) > 0.05 && y[3] != null && (Math.abs(y[3]) < Math.abs(b) * 0.02 || Math.abs(y[3]) > Math.abs(b) * 40)) ||
+      [r.r, r.n].some((X, j) => { const v = X[i], o = [1, 2, 3].map(j => X[i + j]).filter(v => v != null).map(Math.abs).sort((a, b) => a - b), m = o[o.length >> 1]; return v != null && m > 0.1 && Math.abs(v) > m * (j ? 3 : 2); });          // 4분기만 유난히 큼
   });
 }
 HC.us = async names => {
@@ -73,7 +80,7 @@ HC.us = async names => {
   HC.raw = { D, E }; const M = {}, bad = [], from = ym((yr - 4) * 12); for (const [c, tk] of id) { const r = D[c] && usOne(D[c], E[c]); if (r) M[tk] = r; if (odd(r) || (!r && OLD[tk])) bad.push([c, tk]); }
   let fx = 0, at = 0; const one = async () => { while (at < bad.length) {                                                       // 이상한 회사만 회사별 자료로 다시 — 정기보고서(10-K·10-Q)에 적힌 값만. 두 줄로 나눠 받음 (SEC 한도 초당 10번)
     const [c, tk] = bad[at++], V = {}; for (const k of [...REV.filter(k => (D[c] || {})[k]), OP, ...INC]) for (const cc of [OLD[tk], c].filter(Boolean)) {
-      if ((k === OP || k === INC[2]) && !(D[c] || {})[k]) continue; HC.st = '다시 ' + at + '/' + bad.length + ' ' + tk; const j = await sec('companyconcept/CIK' + String(cc).padStart(10, '0') + '/us-gaap/' + k + '.json'); await nap(110);
+      if ((k === OP || k === INC[1]) && !(D[c] || {})[k]) continue; HC.st = '다시 ' + at + '/' + bad.length + ' ' + tk; const j = await sec('companyconcept/CIK' + String(cc).padStart(10, '0') + '/us-gaap/' + k + '.json'); await nap(110);
       for (const x of (j && j.units && j.units.USD) || []) if (x.start && x.end >= from && /^(10-|20-F|40-F)/.test(x.form)) (V[k] ||= []).push([x.start, x.end, x.val, x.filed]);
     }
     for (const k in V) V[k].sort((a, b) => (a[3] < b[3] ? -1 : 1)); const r = usOne(V, E[c]), w = x => (x ? [x.r, x.o, x.n].reduce((m, a) => m + a.slice(0, 5).filter(v => v != null).length, 0) + (x.t != null ? 1 : 0) : 0); if (r && (!M[tk] || (w(r) >= w(M[tk]) && r.e >= M[tk].e))) { M[tk] = r; fx++; }
