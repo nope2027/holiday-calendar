@@ -1,7 +1,7 @@
 // 브라우저에서 돌리는 모으기 — GitHub 작업에서는 SEC 전부와 DART 재무정보 내려받기가 막혀 있어서, 사용자 PC 의 브라우저(로그인 없는 공개 화면)로 받아 이 폴더에 올린다. 쓰는 순서는 README.md
 // HC.kr() 한국 분기·연간 실적 · HC.us(이름표) 미국 실적 · HC.cn() 중국 통계 → [[파일 이름, 글]…] 그대로 .github/seed 에 올리면 됨. 오래 걸리니 HC.run(HC.us, …) 로 돌리고 HC.st 를 본다
 (() => {
-const HC = window.HC = window.HC || {}, RAW = 'https://raw.githubusercontent.com/nope2027/holiday-calendar/main/.github/', DAY = 864e5, T = s => Date.parse(s), nap = ms => new Promise(r => setTimeout(r, ms));
+const HC = window.HC = window.HC || {}, RAW = 'https://raw.githubusercontent.com/nope2027/holiday-calendar/main/.github/', DAY = 864e5, T = s => Date.parse(s), nap = ms => new Promise(r => { if (ms < 1000 && document.hidden) { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); } else setTimeout(r, ms); });      // 화면이 가려져 있으면 브라우저가 짧은 쉼을 1초로 늘려서, 그때는 바로 다음으로 (받는 시간만으로 초당 3~6번)
 const ym = p => Math.floor(p / 12) + '-' + String(p % 12 + 1).padStart(2, '0'), uk = v => { if (v == null) return null; const x = v / 1e8, a = Math.abs(x); return a >= 100 ? Math.round(x) : +x.toFixed(a >= 10 ? 1 : 2); }, shard = c => [...c].reduce((s, x) => (s * 31 + x.charCodeAt(0)) % 997, 7) % 16;
 HC.run = (f, ...a) => { HC.out = null; HC.st = '시작'; f(...a).then(o => { HC.out = o; HC.st = '끝'; }, e => { HC.st = '실패: ' + (e && e.message || e); }); return '돌리는 중 — HC.st 를 보세요'; };
 HC.sha = async () => { const h = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(JSON.stringify(HC.out))); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); };
@@ -30,46 +30,55 @@ HC.kr = async () => {
 
 /* ── 미국: ① https://www.sec.gov/files/company_tickers.json 화면에서 HC.names() → window.name ② https://data.sec.gov/api/xbrl/frames/… 화면에서 HC.us(이름표) ── */
 HC.names = () => { const J = JSON.parse(document.body.innerText), L = [], seen = new Set(); for (const x of Object.values(J)) { if (L.length >= 5000 || seen.has(x.cik_str) || !/^[A-Z][A-Z.-]{0,5}$/.test(x.ticker)) continue; seen.add(x.cik_str); L.push([x.ticker.replace('-', '_'), x.title.slice(0, 44), x.cik_str]); } return L; };
-const REV = ['RevenuesNetOfInterestExpense', 'Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'RevenueFromContractWithCustomerIncludingAssessedTax'], INC = ['NetIncomeLoss', 'ProfitLoss'], OP = 'OperatingIncomeLoss', OLD = { XOM: 34088 };      // OLD = 법인을 옮겨 번호가 바뀐 회사의 옛 번호
+const REV = ['RevenuesNetOfInterestExpense', 'Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'RevenueFromContractWithCustomerIncludingAssessedTax'], INC = ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'], OP = 'OperatingIncomeLoss', OLD = { XOM: 34088 };      // OLD = 법인을 옮겨 번호가 바뀐 회사의 옛 번호
 const sec = async p => { for (let i = 0; ; i++) { try { const r = await fetch('https://data.sec.gov/api/xbrl/' + p); if (r.status === 404) return null; if (r.ok) return await r.json(); throw new Error(r.status); } catch (e) { if (i >= 3) throw new Error('SEC ' + p + ' ' + e.message); await nap(2500 * (i + 1)); } } };
 const ymOf = s => { let [y, m, d] = s.split('-').map(Number); if (d <= 7) { m--; if (!m) { m = 12; y--; } } return y * 12 + m - 1; };           // 분기 끝 달 (다음 달 첫 주에 끝나는 회사는 앞 달로)
 function span(L) {                               // [[시작, 끝, 값]…] → 분기 q · 1년 y. 분기는 75~125일(12~17주 분기까지), 없는 분기는 누적끼리 빼서
   const q = {}, y = {}, G = {}, U = {}; for (const x of L || []) U[x[0] + x[1]] = x;
   for (const [s, e, v] of Object.values(U)) { const d = (T(e) - T(s)) / DAY; if (d > 75 && d < 125) q[ymOf(e)] = { s, e, v }; else if (d > 340 && d < 385) y[ymOf(e)] = { s, e, v }; if (d > 75 && d < 385) (G[Math.round(T(s) / DAY / 9)] ||= []).push([s, e, v]); }
   for (const g of Object.values(G)) { g.sort((a, b) => T(a[1]) - T(b[1])); for (let i = 1; i < g.length; i++) { const d = (T(g[i][1]) - T(g[i - 1][1])) / DAY, p = ymOf(g[i][1]); if (d > 75 && d < 125 && !q[p]) q[p] = { s: new Date(T(g[i - 1][1]) + DAY).toISOString().slice(0, 10), e: g[i][1], v: g[i][2] - g[i - 1][2] }; } }
-  for (const p in y) { const A = y[p], I = Object.values(q).filter(x => T(x.s) >= T(A.s) - 4 * DAY && T(x.e) <= T(A.e) + 4 * DAY); if (I.length === 3 && !q[p]) q[p] = { s: '', e: A.e, v: A.v - I.reduce((m, x) => m + x.v, 0) }; }
+  for (const [s, e, v] of Object.values(U).sort((a, b) => T(a[1]) - T(b[1]))) {                                               // 반년·9달·1년 누적에서 한 분기만 비면 나머지를 빼서 채움
+    const d = (T(e) - T(s)) / DAY, k = Math.round(d / 91.3); if (d < 160 || d > 385) continue; const I = Object.values(q).filter(x => x.s && T(x.s) >= T(s) - 9 * DAY && T(x.e) <= T(e) + 4 * DAY); if (I.length !== k - 1) continue;
+    const p0 = ymOf(e), p = Array.from({ length: k }, (_, i) => p0 - 3 * i).find(p => !I.some(x => Math.abs(ymOf(x.e) - p) <= 1)); if (p != null && !q[p]) q[p] = { s: '', e: ym(p) + '-28', v: v - I.reduce((m, x) => m + x.v, 0) };
+  }
   return { q, y };
 }
 const near = (m, p) => m[p] || m[p - 1] || m[p + 1];
 function usOne(V, eq) {                          // V = { 개념: [[시작, 끝, 값]…] }, eq = [끝, 자본]
   const S = {}; for (const k in V) S[k] = span(V[k]); const Lq = Math.max(0, ...INC.flatMap(k => Object.keys((S[k] || { q: {} }).q).map(Number))); if (!Lq || ym(Lq) < ym(new Date().getUTCFullYear() * 12 + new Date().getUTCMonth() - 9)) return null;
   const sc = k => (S[k] ? [0, 1, 2, 3, 4].filter(i => near(S[k].q, Lq - 3 * i)).length : 0), best = L => { let b = L[0], m = -1; for (const k of L) if (sc(k) > m) { m = sc(k); b = k; } return m > 0 ? S[b] : { q: {}, y: {} }; };
+  const sc2 = X => [0, 1, 2, 3, 4].filter(i => near(X.q, Lq - 3 * i)).length;
   const fill = (X, L) => { for (const k of L) { const Z = S[k], c = Z && Z !== X ? Object.keys(Z.q).filter(p => X.q[p]) : []; if (c.length && c.every(p => Math.abs(Z.q[p].v - X.q[p].v) <= Math.abs(X.q[p].v) * 0.01)) X = { q: { ...Z.q, ...X.q }, y: { ...Z.y, ...X.y } }; } return X; };      // 매출 항목 이름을 바꾼 회사: 겹치는 분기가 같을 때만 이어 붙임
   const R = fill(best(REV), REV), O = best([OP]), N = best(INC);
+  const mid = X => { const a = [0, 1, 2, 3, 4].map(i => near(X.q, Lq - 3 * i)).filter(Boolean).map(x => x.v).sort((a, b) => a - b); return a.length ? a[a.length >> 1] : null; }, mr = mid(R), mn = mid(N); if (mr != null && ((mn > 0 && mr < mn * 0.5) || (sc2(R) <= 1 && sc2(N) >= 4))) { R.q = {}; R.y = {}; }      // 은행처럼 매출 항목이 따로 없는 회사의 엉뚱한 작은 값은 버림
   const row = X => { const a = []; for (let i = 0; i < 9; i++) { const x = near(X.q, Lq - 3 * i); a.push(x ? uk(x.v) : null); } while (a.length && a[a.length - 1] == null) a.pop(); return a; };
   const Y = Object.keys(N.y).map(Number).sort((a, b) => b - a).slice(0, 4), fy = Y[0] ?? null, g = fy == null ? 0 : ((Lq - fy) % 12 + 12) % 12, q0 = fy == null ? 4 : g === 0 ? 4 : Math.round(g / 3) || 4, sum = (X, n) => { let t = 0; for (let i = 0; i < n; i++) { const x = near(X.q, Lq - 3 * i); if (!x) return null; t += x.v; } return uk(t); };
   const v = (X, p) => { const x = near(X.y, p); return x ? uk(x.v) : null; }, d = [sum(R, q0), sum(O, q0), sum(N, q0)];
   return { e: ym(Lq), q: q0, c: 1, u: 'USD', r: row(R), o: row(O), n: row(N), y: Y.map(p => [ym(p), v(R, p), v(O, p), v(N, p), v(N, p)]), d: [...d, d[2]], t: sum(N, 4), b: eq ? [ym(ymOf(eq[0])), uk(eq[1]), uk(eq[1]), null] : null };
 }
-function odd(r) {                                // 이상한 곳: 빈 분기 · 1년치가 분기와 자릿수가 다름(주총 자료에 단위를 잘못 단 값이 섞임) · 매출이 튐
-  if (!r) return false; const hole = a => a.length && [0, 1, 2, 3, 4].some(i => a[i] == null); if (hole(r.n) || !r.n.length || hole(r.r) || hole(r.o) || r.t == null) return true;
-  const md = a => { const b = a.filter(v => v != null).map(Math.abs).sort((x, y) => x - y); return b[b.length >> 1] || 0; }, mr = md(r.r), mn = md(r.n); if (r.r.some(v => v != null && (v <= 0 || v > mr * 4 || v < mr * 0.2))) return true;
-  return r.y.slice(0, 3).some(y => (y[3] != null && ((Math.abs(y[3]) < mn * 0.2 && mn > 0.3) || Math.abs(y[3]) > mn * 60)) || (y[1] != null && mr && (y[1] < mr * 1.2 || y[1] > mr * 12)));
+const hole = r => { const h = a => a.length && [0, 1, 2, 3, 4].some(i => a[i] == null); return h(r.n) || !r.n.length || h(r.r) || r.t == null; };
+function odd(r) {                                // 회사별 자료로 다시 볼 곳: 빈 분기 · 1년치가 분기 합과 자릿수가 다름(주총 자료 DEF 14A 에 단위를 잘못 단 값이 섞임)
+  if (!r) return false; if (hole(r) || (r.o.length && [0, 1, 2, 3, 4].some(i => r.o[i] == null)) || r.r.some(v => v < 0)) return true;
+  const pm = e => +e.slice(0, 4) * 12 + +e.slice(5) - 1, ny = r.y.map(y => Math.abs(y[3] ?? NaN)).filter(v => v >= 0).sort((a, b) => a - b), my = ny[ny.length >> 1] || 0;
+  return r.y.some(y => {
+    if (y[3] != null && my > 0.05 && Math.abs(y[3]) < my * 0.002) return true; const i = Math.round((pm(r.e) - pm(y[0])) / 3), s3 = a => [1, 2, 3].map(j => a[i + j]).reduce((m, v) => (m == null || v == null ? null : m + v), 0), a = s3(r.r), b = s3(r.n);
+    return (a > 0.05 && y[1] != null && (y[1] < a * 0.8 || y[1] > a * 2.6)) || (b != null && Math.abs(b) > 0.05 && y[3] != null && (Math.abs(y[3]) < Math.abs(b) * 0.02 || Math.abs(y[3]) > Math.abs(b) * 40));
+  });
 }
 HC.us = async names => {
   const id = new Map(names.slice(0, 2200).map(x => [x[2], x[0]])), D = {}, E = {}, yr = new Date().getUTCFullYear(), P = []; for (let y = yr - 2; y <= yr; y++) for (let q = 1; q <= 4; q++) P.push('CY' + y + 'Q' + q); for (let y = yr - 3; y <= yr; y++) P.push('CY' + y);
   for (const k of [...REV, OP, ...INC]) for (const p of P) { HC.st = k + ' ' + p; const j = await sec('frames/us-gaap/' + k + '/USD/' + p + '.json'); for (const x of (j && j.data) || []) if (id.has(x.cik)) ((D[x.cik] ||= {})[k] ||= []).push([x.start, x.end, x.val]); await nap(130); }
   const mq = Math.floor(new Date().getUTCMonth() / 3) + 1, I = [0, 1, 2].map(i => { const n = yr * 4 + mq - 1 - i; return 'CY' + Math.floor(n / 4) + 'Q' + (n % 4 + 1) + 'I'; });
   for (const k of ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest']) for (const p of I) { HC.st = k + ' ' + p; const j = await sec('frames/us-gaap/' + k + '/USD/' + p + '.json'); for (const x of (j && j.data) || []) if (id.has(x.cik) && !(E[x.cik] && E[x.cik][2] !== k) && !(E[x.cik] && E[x.cik][0] >= x.end)) E[x.cik] = [x.end, x.val, k]; await nap(130); }
-  const M = {}, bad = [], from = ym((yr - 4) * 12); for (const [c, tk] of id) { const r = D[c] && usOne(D[c], E[c]); if (r) M[tk] = r; if (odd(r) || (!r && OLD[tk])) bad.push([c, tk]); }
-  let fx = 0; for (const [i, [c, tk]] of bad.entries()) {                                                                    // 이상한 회사만 회사별 자료로 다시 — 정기보고서(10-K·10-Q)에 적힌 값만
-    const V = {}; for (const k of [...REV.filter(k => (D[c] || {})[k]), OP, ...INC]) for (const cc of [OLD[tk], c].filter(Boolean)) {
-      if (k === OP && !(D[c] || {})[OP]) continue; HC.st = '다시 ' + (i + 1) + '/' + bad.length + ' ' + tk; const j = await sec('companyconcept/CIK' + String(cc).padStart(10, '0') + '/us-gaap/' + k + '.json'); await nap(110);
+  HC.raw = { D, E }; const M = {}, bad = [], from = ym((yr - 4) * 12); for (const [c, tk] of id) { const r = D[c] && usOne(D[c], E[c]); if (r) M[tk] = r; if (odd(r) || (!r && OLD[tk])) bad.push([c, tk]); }
+  let fx = 0, at = 0; const one = async () => { while (at < bad.length) {                                                       // 이상한 회사만 회사별 자료로 다시 — 정기보고서(10-K·10-Q)에 적힌 값만. 두 줄로 나눠 받음 (SEC 한도 초당 10번)
+    const [c, tk] = bad[at++], V = {}; for (const k of [...REV.filter(k => (D[c] || {})[k]), OP, ...INC]) for (const cc of [OLD[tk], c].filter(Boolean)) {
+      if ((k === OP || k === INC[2]) && !(D[c] || {})[k]) continue; HC.st = '다시 ' + at + '/' + bad.length + ' ' + tk; const j = await sec('companyconcept/CIK' + String(cc).padStart(10, '0') + '/us-gaap/' + k + '.json'); await nap(110);
       for (const x of (j && j.units && j.units.USD) || []) if (x.start && x.end >= from && /^(10-|20-F|40-F)/.test(x.form)) (V[k] ||= []).push([x.start, x.end, x.val, x.filed]);
     }
-    for (const k in V) V[k].sort((a, b) => (a[3] < b[3] ? -1 : 1)); const r = usOne(V, E[c]), w = x => (x ? [x.r, x.o, x.n].reduce((m, a) => m + a.slice(0, 5).filter(v => v != null).length, 0) : 0); if (r && (!M[tk] || (w(r) >= w(M[tk]) && r.e >= M[tk].e))) { M[tk] = r; fx++; }
-  }
-  HC.info = { n: Object.keys(M).length, bad: bad.length, fx, left: Object.keys(M).filter(k => odd(M[k])) }; if (HC.info.n < 1000) throw new Error('회사 ' + HC.info.n);
+    for (const k in V) V[k].sort((a, b) => (a[3] < b[3] ? -1 : 1)); const r = usOne(V, E[c]), w = x => (x ? [x.r, x.o, x.n].reduce((m, a) => m + a.slice(0, 5).filter(v => v != null).length, 0) + (x.t != null ? 1 : 0) : 0); if (r && (!M[tk] || (w(r) >= w(M[tk]) && r.e >= M[tk].e))) { M[tk] = r; fx++; }
+  } }; await Promise.all([one(), one()]);
+  HC.info = { n: Object.keys(M).length, bad: bad.length, fx, left: Object.keys(M).filter(k => hole(M[k])) }; if (HC.info.n < 1000) throw new Error('회사 ' + HC.info.n);
   return [...pack('finus', M), ['us.json', JSON.stringify({ t: Date.now(), list: names.map(x => [x[0], x[1].slice(0, 40)]) })]];
 };
 
@@ -79,5 +88,5 @@ HC.cn = async () => {
   for (const [cid, I] of K.CN_Q) { HC.st = '중국 ' + Object.values(I)[0]; const j = await (await fetch('/dg/website/publicrelease/web/external/stream/esData', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cid, indicatorIds: Object.keys(I), daCatalogId: '', das: [{ text: '全国', value: '000000000000' }], showType: '1', dts: [m(n - 26) + '-' + m(n)], rootId: 'fc982599aa684be7969d7b90b1bd0e84' }) })).json(); for (const x of j.data || []) for (const v of x.values || []) if (I[v._id] && v.value !== '' && v.value != null && isFinite(+v.value)) R.push([I[v._id], x.code.slice(0, 4) + '-' + x.code.slice(4, 6), +v.value]); await nap(400); }
   return [['cnstat.json', JSON.stringify(K.cnBuild(R, Date.now()))]];
 };
-Object.assign(HC, { span, usOne, odd, unz, core, pack });
+Object.assign(HC, { span, usOne, odd, hole, unz, core, pack });
 })();

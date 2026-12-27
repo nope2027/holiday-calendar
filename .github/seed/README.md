@@ -19,7 +19,7 @@ GitHub 작업(`dart.yml`)이 스스로 받지 못하는 자료를 여기에 올�
 ```
 
 1. **한국** — `https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do` 에서 읽은 뒤 `(await HC.krList()).map(x => x.f)` 를 `fin-meta.json` 의 `src` 와 견줍니다. 같으면 새 자료가 없는 것이니 건너뜁니다. 다르면 `HC.run(HC.kr)` (2~4분).
-2. **미국** — ① `https://www.sec.gov/files/company_tickers.json` 에서 읽고 `window.name = JSON.stringify(HC.names())` ② `https://data.sec.gov/api/xbrl/frames/us-gaap/ProfitLoss/USD/CY2026Q3.json` 으로 옮겨 다시 읽고 `HC.run(HC.us, JSON.parse(window.name))` (6~10분). 끝나면 `HC.info` 를 봅니다: `n` 1,500 이상, `left`(아직 이상한 회사)가 150 이하여야 정상.
+2. **미국** — ① `https://www.sec.gov/files/company_tickers.json` 에서 읽고 `window.name = JSON.stringify(HC.names())` ② `https://data.sec.gov/api/xbrl/frames/us-gaap/ProfitLoss/USD/CY2026Q3.json` 으로 옮겨 다시 읽고 `HC.run(HC.us, JSON.parse(window.name))` (6~10분). 끝나면 `HC.info` 를 봅니다: `n` 1,500 이상, `left`(그래도 빈 분기가 남은 회사 — 새로 상장했거나 SEC 자료에 보고서가 빠진 곳)가 120 이하여야 정상.
 3. **중국** — `https://data.stats.gov.cn/dg/website/page.html#/pc/national/home` 에서 읽고 `HC.run(HC.cn)` (10초).
 
 ## 올리기
