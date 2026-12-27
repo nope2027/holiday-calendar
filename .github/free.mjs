@@ -1,8 +1,9 @@
 // 열쇠 없이 모으는 공식 자료 (2026-12-27) — GitHub 작업 dart.yml 이 돌림. 결과: data 가지 free/*.json → 앱 '투자 정보'
-//   rate   한국·일본·미국 기준금리 (BIS 정책금리, 매주 수요일쯤 갱신)
+//   rate   한국·일본·미국 기준금리 (BIS 정책금리 묶음 파일, 매주 수요일쯤 갱신. 안 되면 통계 API)
+//   yld    미국·일본 국채 금리 2·10·30년, 날마다 (미 재무부 · 일본 재무성 PDL1.0)
 //   ipocal 청약 달력 (DART 공모정보 › 청약 달력(지분증권))
 //   disc   최근 3주 공시 중 지분 5%·자사주·배당·증자·실적 (DART 최근공시 화면 — 제목·낸 사람·날짜만, 내용은 원문 링크)
-//   earn   실적 발표일: 한국 = DART 영업(잠정)실적 공시일, 미국 = SEC 8-K 2.02 항목. 앞으로 것은 '작년 같은 분기 + 52주'로 어림
+//   earn   실적 발표일: 한국 = DART 영업(잠정)실적 공시일, 미국 = SEC 8-K 2.02 항목(GitHub 에서 막히면 seed/earnus.txt). 앞으로 것은 '작년 같은 분기 + 52주'로 어림
 //   kr·jp·us 종목 이름표: DART 기업개황 › 엑셀일괄 · EDINET 코드 목록(PDL1.0) · SEC company_tickers — 한 주에 한 번
 // 한 곳이 안 되면 그것만 건너뛰고 지난 자료를 그대로 둔다. 요청은 천천히, 하루 몇 번만.
 import fs from 'node:fs';
@@ -11,7 +12,8 @@ import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 
 const OUT = process.argv[2] || 'out', FORCE = process.env.FORCE === '1', GAP = +(process.env.GAP || 700);
-const BASE = { dart: process.env.DART_WEB || 'https://dart.fss.or.kr', bis: process.env.BIS_WEB || 'https://stats.bis.org', sec: process.env.SEC_WEB || 'https://www.sec.gov', secd: process.env.SECD_WEB || 'https://data.sec.gov', edi: process.env.EDI_WEB || 'https://disclosure2dl.edinet-fsa.go.jp' };
+const BASE = { dart: process.env.DART_WEB || 'https://dart.fss.or.kr', bis: process.env.BIS_WEB || 'https://stats.bis.org', bisb: process.env.BISB_WEB || 'https://data.bis.org', sec: process.env.SEC_WEB || 'https://www.sec.gov', secd: process.env.SECD_WEB || 'https://data.sec.gov', edi: process.env.EDI_WEB || 'https://disclosure2dl.edinet-fsa.go.jp',
+  ust: process.env.UST_WEB || 'https://home.treasury.gov', mof: process.env.MOF_WEB || 'https://www.mof.go.jp' };
 const UA = 'holiday-calendar/1.0 (nope2027@users.noreply.github.com)', UA_SEC = 'nope2027 holiday-calendar nope2027@users.noreply.github.com';   // SEC 가 정한 꼴: 이름 + 연락처 메일
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms)), DAY = 864e5;
@@ -30,7 +32,7 @@ async function get(u, gap = GAP, raw = false) {
       if (!r.ok) { const b = i ? '' : text(await r.text().catch(() => '')).slice(0, 300); if (b) console.log(new URL(u).host, r.status, b); throw Object.assign(new Error('HTTP ' + r.status), { st: r.status }); }
       return raw ? Buffer.from(await r.arrayBuffer()) : await r.text();
     } catch (e) {
-      if (i >= 2 || (e.st >= 400 && e.st < 500 && e.st !== 429)) throw new Error(new URL(u).host + ' ' + String(e.cause?.code || e.message));
+      if (i >= 2 || (e.st >= 400 && e.st < 500 && e.st !== 429)) throw Object.assign(new Error(new URL(u).host + ' ' + String(e.cause?.code || e.message)), { st: e.st });
       await sleep(3000 * (i + 1));
     }
   }
@@ -39,12 +41,31 @@ const text = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' 
 
 /* 1) 기준금리 */
 async function rate() {
-  const L = (await get(BASE.bis + '/api/v1/data/WS_CBPOL/D.KR+JP+US/all?startPeriod=' + add(today, -800) + '&detail=dataonly&format=csv')).trim().split(/\r?\n/);
-  const row = l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '')), H = row(L[0]), ix = k => H.indexOf(k), o = { t: NOW, last: {}, h: {} };
-  const A = ix('REF_AREA'), T = ix('TIME_PERIOD'), V = ix('OBS_VALUE'); if (A < 0 || T < 0 || V < 0) throw new Error('BIS 모양이 다름: ' + H.join(','));
-  const R = L.slice(1).map(row).filter(r => /^\d{4}-\d\d-\d\d$/.test(r[T]) && r[V] !== '' && isFinite(+r[V])).sort((a, b) => (a[T] < b[T] ? -1 : 1));
-  for (const r of R) { const c = r[A], v = +r[V], h = o.h[c] ||= []; if (!h.length || h[h.length - 1][1] !== v) h.push([r[T], v]); o.last[c] = r[T]; }
+  const row = l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '')), from = add(today, -800), W = ['KR', 'JP', 'US'], o = { t: NOW, last: {}, h: {} }, day = /^\d{4}-\d\d-\d\d$/, num = v => v !== '' && v != null && isFinite(+v); let R = [];
+  try {                                                                                                                // 묶음 파일: 나라마다 한 줄, 날짜마다 한 칸
+    const T = unzip(await get(BASE.bisb + '/static/bulk/WS_CBPOL_csv_col.zip', GAP, true), /\.csv$/i).toString('utf8').split(/\r?\n/), H = row(T[0]), F = H.indexOf('FREQ'), A = H.indexOf('REF_AREA'); if (F < 0 || A < 0) throw new Error('BIS 묶음 모양이 다름');
+    for (const l of T.slice(1)) { if (!/^"?D"?,/.test(l)) continue; const r = row(l); if (r[F] === 'D' && W.includes(r[A])) H.forEach((h, i) => { if (h >= from && day.test(h) && num(r[i])) R.push([r[A], h, +r[i]]); }); }
+    if (!W.every(c => R.some(r => r[0] === c))) throw new Error('BIS 묶음에 나라가 빠짐');
+  } catch (e) {
+    console.log(e.message); const L = (await get(BASE.bis + '/api/v1/data/WS_CBPOL/D.KR+JP+US/all?startPeriod=' + from + '&detail=dataonly&format=csv')).trim().split(/\r?\n/), H = row(L[0]), [A, T, V] = ['REF_AREA', 'TIME_PERIOD', 'OBS_VALUE'].map(k => H.indexOf(k)); if (A < 0 || T < 0 || V < 0) throw new Error('BIS 모양이 다름: ' + H.join(','));
+    R = L.slice(1).map(row).filter(r => day.test(r[T]) && num(r[V])).map(r => [r[A], r[T], +r[V]]);
+  }
+  R.sort((a, b) => (a[1] < b[1] ? -1 : 1)); for (const [c, d, v] of R) { const h = o.h[c] ||= []; if (!h.length || h[h.length - 1][1] !== v) h.push([d, v]); o.last[c] = d; }
   if (!o.h.KR || !o.h.JP) throw new Error('BIS 한국·일본 없음'); write('rate', o); return Object.keys(o.h).map(c => c + ' ' + o.h[c][o.h[c].length - 1][1] + '~' + o.last[c]).join(' ');
+}
+
+/* 1-2) 국채 금리 — 최근 45일은 날마다, 그 앞은 한 주에 하나 */
+async function yld() {
+  const old = read('yld') || {}, from = add(today, -740), W = ['y2', 'y10', 'y30'], o = { t: NOW }, e = [], csv = t => t.split(/\r?\n/).map(l => l.split(',').map(x => x.replace(/"/g, '').trim()));
+  const put = (M, T, cols, dt) => { const h = T.findIndex(r => r[0] === 'Date'), ix = cols.map(c => (T[h] || []).indexOf(c)); if (h < 0 || ix.some(i => i < 0)) throw new Error('국채 금리 모양이 다름'); for (const r of T.slice(h + 1)) { const d = dt(r[0]); if (d && d >= from) M.set(d, ix.map(i => (r[i] && isFinite(+r[i]) ? +r[i] : null))); } };
+  const thin = M => { const D = [...M.keys()].sort(), K = D.filter((d, i) => d >= add(today, -45) || !D[i + 1] || wd(D[i + 1]) <= wd(d) || diff(D[i + 1], d) > 6), z = {}; W.forEach((k, j) => { z[k] = K.filter(d => M.get(d)[j] != null).map(d => [d, M.get(d)[j]]); }); return z; };
+  const back = c => { const M = new Map(); W.forEach((k, j) => ((old[c] || {})[k] || []).forEach(([d, v]) => { const r = M.get(d) || [null, null, null]; r[j] = v; if (d >= from) M.set(d, r); })); return M; };
+  try { const M = new Map(); for (let y = +from.slice(0, 4); y <= kst.getUTCFullYear(); y++) put(M, csv(await get(BASE.ust + '/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/' + y + '/all?type=daily_treasury_yield_curve&field_tdr_date_value=' + y + '&page&_format=csv')), ['2 Yr', '10 Yr', '30 Yr'], v => { const m = v.match(/^(\d\d)\/(\d\d)\/(\d{4})$/); return m && m[3] + '-' + m[1] + '-' + m[2]; }); if (M.size < 200) throw new Error('미국 국채 ' + M.size + '일'); o.US = thin(M); } catch (x) { e.push(x.message); if (old.US) o.US = old.US; }
+  try {
+    const D = v => { const m = (v || '').match(/^(\d{4})\/(\d+)\/(\d+)$/); return m && m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0'); }, U = BASE.mof + '/english/policy/jgbs/reference/interest_rate/', c = ['2Y', '10Y', '30Y'], cur = csv(await get(U + 'jgbcme.csv')), first = cur.map(r => D(r[0])).find(Boolean) || today; let M = back('JP'); const last = [...M.keys()].sort().pop();
+    if (!last || last < add(first, -8)) { M = new Map(); put(M, csv(await get(U + 'historical/jgbcme_all.csv')), c, D); } put(M, cur, c, D); if (M.size < 60) throw new Error('일본 국채 ' + M.size + '일'); o.JP = thin(M);
+  } catch (x) { e.push(x.message); if (old.JP) o.JP = old.JP; }
+  if (!o.US && !o.JP) throw new Error(e.join(' · ')); write('yld', o); if (e.length) throw new Error(e.join(' · ')); return ['US', 'JP'].map(c => c + ' ' + o[c].y10.length + '개 ~' + o[c].y10[o[c].y10.length - 1]).join(' · ');
 }
 
 /* 2) 청약 달력 — 이번 달부터 석 달 */
@@ -119,34 +140,46 @@ async function earnKr() {
     s.p.push([x.d, x.no]); n++;
   }
   for (const s of S.list) s.p = s.p.filter(q => q[0] >= add(today, -420)).sort((x, y) => (x[0] < y[0] ? -1 : 1));
-  const C = codes(); for (const s of S.list) s.c ||= C.get(s.n) || '';
+  const C = codes(), AL = { '00105855': '010120', '00106368': '011780', '00937324': '161390', '00878696': '326030', '00261443': '036570' };      // 이름표와 이름이 다른 곳: LS일렉트릭·금호석유·한국타이어·SK바이오팜·NC
+  for (const s of S.list) s.c ||= C.get(s.n) || AL[s.cc] || '';
   S.t = NOW; write('earnkr', S);
-  const ev = []; for (const s of S.list) { for (const d of events(s.p.map(q => q[0]), add(today, -4), add(today, 100))) ev.push([d, s.c, s.cc, s.n, s.mk, 0, '']); for (const q of s.p) if (q[0] >= add(today, -30)) ev.push([q[0], s.c, s.cc, s.n, s.mk, 1, q[1]]); }
+  const ev = []; for (const s of S.list) { if (s.mk === '기') continue; for (const d of events(s.p.map(q => q[0]), add(today, -4), add(today, 100))) ev.push([d, s.c, s.cc, s.n, s.mk, 0, '']); for (const q of s.p) if (q[0] >= add(today, -30)) ev.push([q[0], s.c, s.cc, s.n, s.mk, 1, q[1]]); }
   ev.sort((a, b) => (a[0] < b[0] ? -1 : 1)); return { ev, n };
 }
 // 미국 종목 → SEC 회사 번호(CIK) · 2026-12-27 sec.gov/files/company_tickers.json. 목록에 없는 종목만 그 파일을 다시 받음. 쉼표 뒤 = 지주회사로 바뀌기 전 번호
 const US_CIK = 'AAPL:320193 MSFT:789019 NVDA:1045810 GOOGL:1652044 AMZN:1018724 SPCX:1181412 META:1326801 TSLA:1318605 AVGO:1730168 LLY:59478 BRK_B:1067983 ANT:2130357 WMT:104169 JPM:19617 MU:723125 V:1403161 AMD:2488 JNJ:200406 XOM:2115436,34088 MA:1141391 ABBV:1551152 COST:909832 KO:21344 CVX:93410 PG:80424 PLTR:1321655 CSCO:858877 HD:354950 MRK:310158 BAC:70858 GE:40545 ORCL:1341439 UNH:731766 PANW:1327567 INTC:50863 PM:1413329 RTX:101829 MS:895421 TMO:97745 AMGN:318154 CAT:18230 AMAT:6951 TXN:97476 NFLX:1065280 WFC:72971 LIN:1707925 LRCX:707549 GS:886982 IBM:51143 GILD:882095 CRWD:1535527 DIS:1744489 AXP:4962 ANET:1596532 MCD:63908 PEP:77476 VZ:732712 GEV:1996810 DELL:1571996 C:831001 ABT:1800 WELL:766704 QCOM:804328 APH:820313 NEE:753308 UNP:100885 BLK:2012383 TMUS:1283699 KLAC:319201 DE:315189 ARM:1973239 SHOP:1594805 WMB:107263 CRM:1108524 PFE:78003 ISRG:1035267 SPGI:64040 BKNG:1075531 LOW:60667 HON:773840 BA:12927 SCHW:316709 ETN:1551182 BSX:885725 SYK:310764 VRTX:875320 PGR:80661 COP:1163165 LMT:936468 UBER:1543151 ADI:6281 SBUX:829224 PLD:1045609 BMY:14272 CMCSA:1166691 T:732717 SO:92122 DUK:1326160 MO:764180 CB:896159 ADBE:796343 NOW:1373715 INTU:896878 APP:1751008 MRVL:1835632 HOOD:1783879 COIN:1679788 MSTR:1050446 CEG:1868275 VST:1692819 NEM:1164727 FCX:831259 KKR:1404912 APO:1858681 COF:927628 ICE:1571949 CME:1156375 MCK:927653 HCA:860730 CVS:64803 ELV:1156039 CI:1739940 TJX:109198 ABNB:1559720 DASH:1792789 SNPS:883241 CDNS:813672 ADP:8670 PH:76334 GD:40533 NOC:1133421 HWM:4281 TT:1466258 MMM:66740 FDX:1048911 UPS:1090727 WM:823768 ECL:31462 SHW:89800 EOG:821189 SLB:87347 KMI:1506307 OKE:1039684 AMT:1053507 EQIX:1101239 SPG:1063761 O:726728 PNC:713676 USB:36104 MRSH:62709 AON:315293 MDT:1613103 ZTS:1555280 REGN:872589 PYPL:1633917 NKE:320187 SPOT:1639920 MELI:1099590 NU:1691493 CRH:849395 RDDT:1713445 SNOW:1640147 NET:1477333 DDOG:1561550 CRWV:1769628 VRT:1674101 SMCI:1375365 WDC:106040 SNDK:2023554';
+function quarterly(P) { const K = []; for (const q of [...P].reverse()) if (!K.length || diff(K[0][0], q[0]) > 45) K.unshift(q); return K; }      // 분기 실적만: 45일 안에 뒤따르는 것이 있으면 앞의 것(인도량·잠정치·재작성)은 뺌
+const secWait = () => NOW - (meta.secNo || 0) < 20 * 36e5;                                                             // SEC 가 막은 날은 하루 쉬었다가 다시
+function earnUsSeed() {                                                                                                // 브라우저로 한 번에 모아 둔 발표일에서 다음 날짜만 어림
+  const T = fs.readFileSync(new URL('./seed/earnus.txt', import.meta.url), 'utf8'), ev = [], at = (T.match(/(\d{4}-\d\d-\d\d) 확인/) || [])[1] || '';
+  for (const l of T.split('\n')) {
+    const m = l.match(/^([A-Z][A-Z_]*):(.+)$/); if (!m) continue; const P = quarterly(m[2].split(',').map(x => ['20' + x.slice(0, 2) + '-' + x.slice(2, 4) + '-' + x.slice(4, 6), { a: 'am', p: 'pm' }[x[6]] || ''])), D = P.map(q => q[0]);
+    for (const d of events(D, add(today, -4), add(today, 100))) ev.push([d, m[1], (P.find(q => add(q[0], EXP) === d) || [])[1] || '', 0, '']);
+  }
+  ev.sort((a, b) => (a[0] < b[0] ? -1 : 1)); return { t: NOW, seed: at, ev };
+}
 async function earnUs(old) {
-  if (old && !FORCE && NOW - (meta.ok.sec || 0) < 20 * 36e5) return old;
+  if (old && !old.seed && !FORCE && NOW - (meta.ok.sec || 0) < 20 * 36e5) return old;
+  if (secWait()) throw new Error('SEC 쉬는 중');
   globalThis.window = {}; createRequire(import.meta.url)('../data.js'); const U = globalThis.window.HOLIDAY_DATA.heatmap.us, K = [...new Set((U.list + ' ' + (U.more || '')).split(/\s+/).map(x => x.split(':')[0]).filter(Boolean))];
   const T = {}; for (const m of US_CIK.matchAll(/(?:^|\s)([A-Z][A-Z_]*):([\d,]+)/g)) T[m[1]] = m[2].split(',');
-  if (K.some(k => !T[k])) try { for (const x of Object.values(JSON.parse(await get(BASE.sec + '/files/company_tickers.json', 200)))) T[x.ticker.replace('-', '_')] ||= [x.cik_str]; } catch (e) { console.log(e.message); }
+  if (K.some(k => !T[k]) && meta.ok.us === NOW) try { for (const x of Object.values(JSON.parse(await get(BASE.sec + '/files/company_tickers.json', 200)))) T[x.ticker.replace('-', '_')] ||= [x.cik_str]; } catch (e) { console.log(e.message); }
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), ev = [], miss = []; let ok = 0;
   for (const k of K) {
     const cik = T[k]; if (!cik) { miss.push(k); continue; }
-    const R = []; try { for (const c of cik) R.push([c, JSON.parse(await get(BASE.secd + '/submissions/CIK' + String(c).padStart(10, '0') + '.json', 160)).filings.recent]); } catch (e) { if (!R.length) { if (!ok && miss.length > 4) throw e; miss.push(k); continue; } }
+    const R = []; try { for (const c of cik) R.push([c, JSON.parse(await get(BASE.secd + '/submissions/CIK' + String(c).padStart(10, '0') + '.json', 160)).filings.recent]); } catch (e) { if (!R.length) { if (!ok && (e.st === 403 || miss.length > 4)) { meta.secNo = NOW; throw e; } miss.push(k); continue; } }
     ok++; const P = [];
     for (const [c, r] of R) r.form.forEach((f, i) => { if (f !== '8-K' || !/2\.02/.test(r.items[i] || '')) return; const a = Object.fromEntries(fmt.formatToParts(new Date(r.acceptanceDateTime[i])).map(x => [x.type, x.value])), d = a.year + '-' + a.month + '-' + a.day, h = +a.hour + a.minute / 60; if (d >= add(today, -420) && !P.some(q => Math.abs(diff(q[0], d)) <= 3)) P.push([d, h < 9.5 ? 'am' : h >= 16 ? 'pm' : '', 'https://www.sec.gov/Archives/edgar/data/' + c + '/' + r.accessionNumber[i].replace(/-/g, '') + '/' + (r.primaryDocument[i] || '')]); });
-    P.sort((x, y) => (x[0] < y[0] ? -1 : 1)); const D = P.map(q => q[0]);
+    P.sort((x, y) => (x[0] < y[0] ? -1 : 1)); const Q = quarterly(P), D = Q.map(q => q[0]);
     for (const d of events(D, add(today, -4), add(today, 100))) ev.push([d, k, (P.find(q => add(q[0], EXP) === d) || [])[1] || '', 0, '']);
-    for (const q of P) if (q[0] >= add(today, -30)) ev.push([q[0], k, q[1], 1, q[2]]);
+    for (const q of Q) if (q[0] >= add(today, -30)) ev.push([q[0], k, q[1], 1, q[2]]);
   }
   if (ok < K.length / 2) throw new Error('SEC ' + ok + '/' + K.length); meta.ok.sec = NOW; ev.sort((a, b) => (a[0] < b[0] ? -1 : 1)); console.log('SEC', ok, '곳 · 못 찾음', miss.join(' ')); return { t: NOW, ev };
 }
 async function earn() {
-  const o = read('earn') || {}, k = await earnKr(); let us = o.us; const e = [];
-  try { us = await earnUs(o.us); } catch (x) { e.push(x.message); }
-  write('earn', { t: NOW, kr: { t: NOW, ev: k.ev }, us: us || null }); if (e.length) throw new Error(e.join(' · ')); return '한국 ' + k.ev.length + ' (새 ' + k.n + ') · 미국 ' + (us ? us.ev.length : 0);
+  const o = read('earn') || {}, k = await earnKr(); let us = o.us;
+  try { us = await earnUs(o.us); } catch (x) { console.log('미국은 씨앗으로 —', x.message); if (!us || us.seed || NOW - (meta.ok.sec || 0) > 9 * DAY) us = earnUsSeed(); }
+  write('earn', { t: NOW, kr: { t: NOW, ev: k.ev }, us: us || null }); return '한국 ' + k.ev.length + ' (새 ' + k.n + ') · 미국 ' + (us ? us.ev.length : 0);
 }
 
 /* 5) 종목 이름표 */
@@ -196,13 +229,14 @@ async function jp() {                                                           
   if (L.length < +(process.env.JP_MIN || 3000)) throw new Error('EDINET 상장사 ' + L.length); L.sort((a, b) => (a[0] < b[0] ? -1 : 1)); write('jp', { t: NOW, ind, list: L }); return L.length + '곳';
 }
 async function us() {                                                                                                  // [종목, 이름] 큰 회사부터 5,000곳
-  const L = [], seen = new Set(); for (const x of Object.values(JSON.parse(await get(BASE.sec + '/files/company_tickers.json', 300)))) { if (L.length >= 5000 || seen.has(x.cik_str) || !/^[A-Z][A-Z.-]{0,5}$/.test(x.ticker)) continue; seen.add(x.cik_str); L.push([x.ticker.replace('-', '_'), x.title.slice(0, 40)]); }
+  if (secWait()) return 'SEC 쉬는 중'; let J; try { J = await get(BASE.sec + '/files/company_tickers.json', 300); } catch (e) { meta.secNo = NOW; throw e; }
+  const L = [], seen = new Set(); for (const x of Object.values(JSON.parse(J))) { if (L.length >= 5000 || seen.has(x.cik_str) || !/^[A-Z][A-Z.-]{0,5}$/.test(x.ticker)) continue; seen.add(x.cik_str); L.push([x.ticker.replace('-', '_'), x.title.slice(0, 40)]); }
   if (L.length < +(process.env.US_MIN || 3000)) throw new Error('SEC 이름표 ' + L.length); write('us', { t: NOW, list: L }); return L.length + '곳';
 }
 
 const did = {};
-for (const [k, f, h] of [['kr', kr, 166], ['jp', jp, 166], ['us', us, 166], ['rate', rate, 20], ['ipocal', ipocal, 5], ['disc', disc, 1.6], ['earn', earn, 1.6]]) {
+for (const [k, f, h] of [['kr', kr, 166], ['jp', jp, 166], ['rate', rate, 20], ['yld', yld, 5], ['ipocal', ipocal, 5], ['disc', disc, 1.6], ['us', us, 166], ['earn', earn, 1.6]]) {
   if (!FORCE && NOW - (meta.ok[k] || 0) < h * 36e5) { did[k] = '쉼'; continue; }
-  try { did[k] = await f(); meta.ok[k] = NOW; delete meta.err[k]; } catch (e) { meta.err[k] = [NOW, String(e.message).slice(0, 160)]; console.log('::warning::' + k + ': ' + String(e.message).slice(0, 200)); }
+  try { did[k] = await f(); if (!/쉬는 중/.test(did[k])) meta.ok[k] = NOW; delete meta.err[k]; } catch (e) { meta.err[k] = [NOW, String(e.message).slice(0, 160)]; console.log('::warning::' + k + ': ' + String(e.message).slice(0, 200)); }
 }
 meta.t = NOW; meta.calls = calls; write('meta', meta); console.log('모음', JSON.stringify(did, null, 1), '요청', calls);
