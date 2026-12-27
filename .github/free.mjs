@@ -4,6 +4,7 @@
 //   ipocal 청약 달력 (DART 공모정보 › 청약 달력(지분증권))
 //   disc   최근 3주 공시 중 지분 5%·자사주·배당·증자·실적 (DART 최근공시 화면 — 제목·낸 사람·날짜만, 내용은 원문 링크)
 //   earn   실적 발표일: 한국 = DART 영업(잠정)실적 공시일, 미국 = SEC 8-K 2.02 항목(GitHub 에서 막히면 seed/earnus.txt). 앞으로 것은 '작년 같은 분기 + 52주'로 어림
+//   fin    한국 상장사 분기·연간 실적(매출·영업이익·순이익)과 자본 (OpenDART › 공시정보 활용마당 › 재무정보 일괄다운로드, 열쇠 없음) — 새 파일이 올라왔을 때만 다시 받음
 //   kr·jp·us 종목 이름표: DART 기업개황 › 엑셀일괄 · EDINET 코드 목록(PDL1.0) · SEC company_tickers — 한 주에 한 번
 // 한 곳이 안 되면 그것만 건너뛰고 지난 자료를 그대로 둔다. 요청은 천천히, 하루 몇 번만.
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 
 const OUT = process.argv[2] || 'out', FORCE = process.env.FORCE === '1', GAP = +(process.env.GAP || 700);
-const BASE = { dart: process.env.DART_WEB || 'https://dart.fss.or.kr', bis: process.env.BIS_WEB || 'https://stats.bis.org', bisb: process.env.BISB_WEB || 'https://data.bis.org', sec: process.env.SEC_WEB || 'https://www.sec.gov', secd: process.env.SECD_WEB || 'https://data.sec.gov', edi: process.env.EDI_WEB || 'https://disclosure2dl.edinet-fsa.go.jp',
+const BASE = { dart: process.env.DART_WEB || 'https://dart.fss.or.kr', odart: process.env.ODART_WEB || 'https://opendart.fss.or.kr', bis: process.env.BIS_WEB || 'https://stats.bis.org', bisb: process.env.BISB_WEB || 'https://data.bis.org', sec: process.env.SEC_WEB || 'https://www.sec.gov', secd: process.env.SECD_WEB || 'https://data.sec.gov', edi: process.env.EDI_WEB || 'https://disclosure2dl.edinet-fsa.go.jp',
   ust: process.env.UST_WEB || 'https://home.treasury.gov', mof: process.env.MOF_WEB || 'https://www.mof.go.jp' };
 const UA = 'holiday-calendar/1.0 (nope2027@users.noreply.github.com)', UA_SEC = 'nope2027 holiday-calendar nope2027@users.noreply.github.com';   // SEC 가 정한 꼴: 이름 + 연락처 메일
 fs.mkdirSync(OUT, { recursive: true });
@@ -183,6 +184,15 @@ async function earn() {
 }
 
 /* 5) 종목 이름표 */
+function unzipAll(b) {                                                                                                 // [이름, 내용] 전부 (이름은 UTF-8 표시가 없으면 EUC-KR)
+  let e = b.length - 22; while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('zip 이 아님');
+  const O = []; for (let p = b.readUInt32LE(e + 16), i = b.readUInt16LE(e + 10); i > 0; i--) {
+    const nl = b.readUInt16LE(p + 28), o = b.readUInt32LE(p + 42), s = o + 30 + b.readUInt16LE(o + 26) + b.readUInt16LE(o + 28), z = b.subarray(s, s + b.readUInt32LE(p + 20));
+    O.push([new TextDecoder(b.readUInt16LE(p + 8) & 0x800 ? 'utf-8' : 'euc-kr').decode(b.subarray(p + 46, p + 46 + nl)), () => (b.readUInt16LE(p + 10) ? zlib.inflateRawSync(z) : z), b.readUInt16LE(p + 10)]);
+    p += 46 + nl + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+  }
+  return O;
+}
 function unzip(b, re) {                                                                                                // 압축 파일에서 이름이 맞는 첫 파일
   let e = b.length - 22; while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('zip 이 아님');
   for (let p = b.readUInt32LE(e + 16), i = b.readUInt16LE(e + 10); i > 0; i--) {
@@ -228,6 +238,45 @@ async function jp() {                                                           
   }
   if (L.length < +(process.env.JP_MIN || 3000)) throw new Error('EDINET 상장사 ' + L.length); L.sort((a, b) => (a[0] < b[0] ? -1 : 1)); write('jp', { t: NOW, ind, list: L }); return L.length + '곳';
 }
+/* 분기·연간 실적: 보고서마다 '3개월'과 '누적'이 있고(은행·보험·증권 꼴은 누적만), 4분기 = 1년치 − 3분기 누적. 연결 재무제표가 있으면 연결, 없으면 별도 */
+const FIN_V = 1, FIN_N = 16, finShard = c => [...c].reduce((s, x) => (s * 31 + x.charCodeAt(0)) % 997, 7) % FIN_N;           // 앱의 ivFinS 와 같은 셈
+function finCols(h, q) {                                                                                               // 칸 이름 → [몇 달 전, 'm' 석 달 | 'c' 누적]
+  return h.map(x => { x = x.trim(); if (q === 4) return x === '당기' ? [0, 'c'] : x === '전기' ? [12, 'c'] : x === '전전기' ? [24, 'c'] : null; const m = x.match(/^(당기|전기) \S+\s*(3개월|누적|말)$/) || x.match(/^(당기) \S*(말)$/); return m ? [m[1] === '당기' ? 0 : 12, m[2] === '3개월' ? 'm' : 'c'] : null; });
+}
+const FIN_K = { 'ifrs-full_Revenue': 'r', dart_OperatingIncomeLoss: 'o', 'ifrs-full_ProfitLossFromOperatingActivities': 'o', 'ifrs-full_ProfitLoss': 'n', 'ifrs-full_ProfitLossAttributableToOwnersOfParent': 'w' }, FIN_B = { 'ifrs-full_EquityAttributableToOwnersOfParent': 'w', 'ifrs-full_Equity': 'e', 'ifrs-full_Liabilities': 'l' };
+const FIN_NM = [[/^(?:[IⅠ1]\s*\.?\s*)?(?:매출액?|영업수익|수익\(매출액\)|매출액\(영업수익\)|영업수익\(매출액\))$/, 'r'], [/^(?:[IVXⅠ-Ⅹ\d]+\s*\.?\s*)?영업(?:이익|손실|손익)(?:\(손실\)|\(이익\))?$/, 'o'], [/^(?:[IVXⅠ-Ⅹ\d]+\s*\.?\s*)?(?:연결)?(?:당기|분기|반기)순(?:이익|손실|손익)(?:\(손실\)|\(이익\))?$/, 'n']];
+function finRead(buf, bs, C) {
+  for (const [name, body] of unzipAll(buf)) {
+    const con = /연결/.test(name) ? 1 : 0, L = new TextDecoder('euc-kr').decode(body()).split('\n'), H = L[0].replace(/\r$/, '').split('\t'); if (H[1] !== '종목코드' || H[7] !== '결산기준일' || H[10] !== '항목코드') throw new Error('재무정보 모양이 다름: ' + H.slice(0, 11).join(',').slice(0, 90));
+    const Q = /1분기보고서/.test(name) ? 1 : /반기보고서/.test(name) ? 2 : /3분기보고서/.test(name) ? 3 : /사업보고서/.test(name) ? 4 : 0; if (!Q) throw new Error('보고서 이름: ' + name); const cols = finCols(H.slice(12), Q);
+    for (let i = 1; i < L.length; i++) {
+      const c = L[i].split('\t'); if (c.length < 13) continue; const cd = c[1].slice(1, -1); if (!/^[0-9][0-9A-Z]{5}$/.test(cd)) continue;
+      const nm = c[11].trim(); let k = (bs ? FIN_B : FIN_K)[c[10]], std = 1; if (!k && !bs) { const f = FIN_NM.find(x => x[0].test(nm)); if (!f) continue; k = f[1]; std = 0; } if (!k) continue;
+      const p = +c[7].slice(0, 4) * 12 + +c[7].slice(5, 7) - 1, x = C[cd] ||= { f: +c[6] || 12, u: c[9] || 'KRW', s: [{}, {}], b: [null, null] };
+      if (bs) { const v = num(c[12]); if (v != null) { const b = x.b[con]; if (!b || b.p < p) x.b[con] = { p, [k]: v }; else if (b.p === p) b[k] ??= v; } continue; }
+      cols.forEach((a, j) => { if (!a) return; const v = num(c[12 + j]); if (v == null) return; const y = p - a[0], r = (x.s[con][y] ||= { q: Q, m: {}, c: {}, z: {} }), id = a[1] + k, own = a[0] === 0; if (r[a[1]][k] != null && (r.z[id] >= (std ? 2 : 0) + (own ? 1 : 0))) return; r[a[1]][k] = v; r.z[id] = (std ? 2 : 0) + (own ? 1 : 0); });      // 표준 항목 · 그해 보고서 것이 먼저
+    }
+  }
+}
+const num = t => { t = String(t || '').replace(/[,\s]/g, ''); return /^-?\d+(\.\d+)?$/.test(t) ? +t : null; };
+const uk = v => { if (v == null) return null; const x = v / 1e8, a = Math.abs(x); return a >= 100 ? Math.round(x) : +x.toFixed(a >= 10 ? 1 : 2); };      // 억 단위
+const ym = p => Math.floor(p / 12) + '-' + String(p % 12 + 1).padStart(2, '0');
+function finOne(x) {
+  const latest = s => Math.max(0, ...Object.keys(s).filter(p => s[p].m.n != null || s[p].c.n != null || s[p].c.o != null).map(Number)), a = latest(x.s[1]), con = a && a >= latest(x.s[0]) ? 1 : 0, S = x.s[con], L = con ? a : latest(x.s[0]); if (!L) return null;
+  const q0 = S[L].q, qv = (i, k) => { const p = L - 3 * i, q = ((q0 - 1 - i) % 4 + 4) % 4 + 1, r = S[p]; if (!r) return null; if (r.m[k] != null) return r.m[k]; if (r.c[k] == null) return null; if (q === 1) return r.c[k]; const b = S[p - 3]; return b && b.c[k] != null ? r.c[k] - b.c[k] : null; };
+  const R = k => { const o = []; for (let i = 0; i < 9; i++) o.push(uk(qv(i, k))); while (o.length && o[o.length - 1] == null) o.pop(); return o; };
+  const own = i => qv(i, 'w') ?? qv(i, 'n'), t4 = [0, 1, 2, 3].map(own), yd = S[L].c.w ?? S[L].c.n ?? (q0 === 1 ? S[L].m.w ?? S[L].m.n : null), Y = Object.keys(S).map(Number).filter(p => S[p].q === 4 && (S[p].c.n != null || S[p].c.o != null)).sort((m, n) => n - m).slice(0, 4).map(p => [ym(p), uk(S[p].c.r), uk(S[p].c.o), uk(S[p].c.n), uk(S[p].c.w ?? S[p].c.n)]);
+  const b = x.b[con] || x.b[con ? 0 : 1], cum = k => uk(S[L].c[k] ?? (q0 === 1 ? S[L].m[k] : null)), o = { e: ym(L), q: q0, c: con, r: R('r'), o: R('o'), n: R('n'), y: Y, d: [cum('r'), cum('o'), cum('n'), uk(yd)], t: t4.every(v => v != null) ? uk(t4.reduce((m, v) => m + v, 0)) : null, b: b ? [ym(b.p), uk(b.w ?? b.e), uk(b.e), uk(b.l)] : null };
+  if (x.u !== 'KRW') o.u = x.u; return o.r.length || o.o.length || o.n.length ? o : null;
+}
+async function fin() {
+  const h = await get(BASE.odart + '/disclosureinfo/fnltt/dwld/main.do'), Q = { FQ: 1, HY: 2, TQ: 3, FY: 4 }, F = [...h.matchAll(/download_ext002\('(\d{4})',\s*'(FQ|HY|TQ|FY)',\s*'(BS|PL)',\s*'(\d{4}_[1-4]Q_(?:BS|PL)_\d{14}\.zip)'\)/g)].map(m => ({ n: +m[1] * 4 + Q[m[2]], k: m[3], f: m[4] })).sort((a, b) => b.n - a.n);
+  const PL = F.filter(x => x.k === 'PL').slice(0, 8), BS = F.filter(x => x.k === 'BS').slice(0, 2), src = [...PL, ...BS].map(x => x.f); if (PL.length < 8 || BS.length < 2) throw new Error('재무정보 목록이 비었음 ' + PL.length + '·' + BS.length);
+  const old = read('fin/meta'); if (old && old.v === FIN_V && String(old.src) === String(src)) return '그대로 ' + old.n + '곳';
+  const C = {}; for (const x of [...PL, ...BS]) finRead(await get(BASE.odart + '/cmm/downloadFnlttZip.do?fl_nm=' + x.f, GAP * 2, true), x.k === 'BS', C);
+  const O = Array.from({ length: FIN_N }, () => ({})); let n = 0, e = ''; for (const c of Object.keys(C).sort()) { const r = finOne(C[c]); if (r) { O[finShard(c)][c] = r; n++; if (r.e > e) e = r.e; } }
+  if (n < +(process.env.FIN_MIN || 2000)) throw new Error('재무정보 회사 ' + n); fs.mkdirSync(path.join(OUT, 'fin'), { recursive: true }); O.forEach((m, i) => write('fin/' + i, { t: NOW, m })); write('fin/meta', { t: NOW, v: FIN_V, n, e, src }); return n + '곳 · ' + e + '까지';
+}
 async function us() {                                                                                                  // [종목, 이름] 큰 회사부터 5,000곳
   if (secWait()) return 'SEC 쉬는 중'; let J; try { J = await get(BASE.sec + '/files/company_tickers.json', 300); } catch (e) { meta.secNo = NOW; throw e; }
   const L = [], seen = new Set(); for (const x of Object.values(JSON.parse(J))) { if (L.length >= 5000 || seen.has(x.cik_str) || !/^[A-Z][A-Z.-]{0,5}$/.test(x.ticker)) continue; seen.add(x.cik_str); L.push([x.ticker.replace('-', '_'), x.title.slice(0, 40)]); }
@@ -235,7 +284,7 @@ async function us() {                                                           
 }
 
 const did = {};
-for (const [k, f, h] of [['kr', kr, 166], ['jp', jp, 166], ['rate', rate, 20], ['yld', yld, 5], ['ipocal', ipocal, 5], ['disc', disc, 1.6], ['us', us, 166], ['earn', earn, 1.6]]) {
+for (const [k, f, h] of [['kr', kr, 166], ['jp', jp, 166], ['rate', rate, 20], ['yld', yld, 5], ['ipocal', ipocal, 5], ['disc', disc, 1.6], ['fin', fin, 20], ['us', us, 166], ['earn', earn, 1.6]]) {
   if (!FORCE && NOW - (meta.ok[k] || 0) < h * 36e5) { did[k] = '쉼'; continue; }
   try { did[k] = await f(); if (!/쉬는 중/.test(did[k])) meta.ok[k] = NOW; delete meta.err[k]; } catch (e) { meta.err[k] = [NOW, String(e.message).slice(0, 160)]; console.log('::warning::' + k + ': ' + String(e.message).slice(0, 200)); }
 }
