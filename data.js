@@ -28,6 +28,7 @@
 */
 window.HOLIDAY_DATA = {
   updated: "2026-12-27",
+  ver: "2026-12-27c",                     // 이 파일을 고칠 때마다 올리고, index.html 맨 아래 'HOLIDAY_DATA.ver >= …' 두 곳도 같게 (자동 업데이트가 이것으로 짝을 맞춤)
   from: "2026-01",
   to: "2027-12",
 
@@ -145,7 +146,8 @@ window.HOLIDAY_DATA = {
       { g:"홍콩",        items:["@HSI","@HSCEI","@HSTECH"] },
       { g:"아시아·호주", items:["@SENSEX","@VNI","@JKSE","@STI","@KLCI","@SET","@ASX200"] },
       { g:"유럽",        items:["@SX5E","@DAX","@FTSE","@CAC","@IBEX","@MIB","@SMI"] },
-      { g:"미주",        items:["@TSX","@IBOV"] }
+      { g:"미주",        items:["@TSX","@IBOV"] },
+      { g:"한국 ETF",    etf:1, items:["KODEX200","EWY","KORU","CSOPSAMSUNG2L","CSOPSKHYNIX2L"] }      // 바이낸스 24시간 무기한 선물 (진짜 ETF 값과 조금 다름). 국내 상장 ETF 는 무료로 주는 곳이 없음
     ],
     // 증시 지수 장 시간 — 한국·중국·일본·미국은 위 휴장 달력을 따름. 여기 시장은 정규장 시간(현지 시각)만 앎:
     //   휴장일 달력이 없어서 장 시간이 20분 넘게 지났는데 오늘 거래 기록이 없으면 '휴장 추정'으로 표시
@@ -294,7 +296,7 @@ window.HOLIDAY_DATA = {
       more: "ISRG:H SPGI:F BKNG:D LOW:D HON:I BA:I SCHW:F ETN:I BSX:H SYK:H VRTX:H PGR:F COP:E LMT:I UBER:I ADI:T SBUX:D PLD:R BMY:H " +
             "CMCSA:C T:C SO:U DUK:U MO:S CB:F ADBE:T NOW:T INTU:T APP:T MRVL:T HOOD:F COIN:F MSTR:T CEG:U VST:U NEM:M FCX:M KKR:F APO:F " +
             "COF:F ICE:F CME:F MCK:H HCA:H CVS:H ELV:H CI:H TJX:D ABNB:D DASH:D SNPS:T CDNS:T ADP:I PH:I GD:I NOC:I HWM:I TT:I MMM:I " +
-            "FDX:I UPS:I WM:I ECL:M SHW:M EOG:E SLB:E KMI:E OKE:E AMT:R EQIX:R SPG:R O:R PNC:F USB:F MMC:F AON:F MDT:H ZTS:H REGN:H " +
+            "FDX:I UPS:I WM:I ECL:M SHW:M EOG:E SLB:E KMI:E OKE:E AMT:R EQIX:R SPG:R O:R PNC:F USB:F MRSH:F AON:F MDT:H ZTS:H REGN:H " +
             "PYPL:F NKE:D SPOT:C MELI:D NU:F CRH:M RDDT:C SNOW:T NET:T DDOG:T CRWV:T VRT:I SMCI:T WDC:T SNDK:T",
       skip: "BRK_A GOOG TSM SKHY ASML NVS AZN SMFG HSBC SHEL RY TM SAP MUFG BABA KOF TD TTE NVO BHP SONY SAN UL BUD BTI DEO GSK RIO BP " +
             "ING BBVA MFG HMC NTES PDD JD BIDU TCOM INFY HDB IBN SNY ENB CNQ CNI CP BMO BNS CM SU TRI E EQNR ABEV ITUB VALE PBR NGG ARGX " +
@@ -311,7 +313,7 @@ window.HOLIDAY_DATA = {
            ABNB:"에어비앤비", DASH:"도어대시", SNPS:"시놉시스", CDNS:"케이던스", PH:"파커하니핀", GD:"제너럴다이내믹스",
            NOC:"노스럽그러먼", HWM:"하우멧", TT:"트레인", FDX:"페덱스", WM:"웨이스트매니지먼트", ECL:"에코랩", SHW:"셔윈윌리엄스",
            KMI:"킨더모건", OKE:"원오크", AMT:"아메리칸타워", EQIX:"에퀴닉스", SPG:"사이먼프로퍼티", O:"리얼티인컴", USB:"US뱅코프",
-           MMC:"마시앤맥레넌", AON:"에이온", MDT:"메드트로닉", ZTS:"조에티스", REGN:"리제네론", SPOT:"스포티파이",
+           MRSH:"마시앤맥레넌", AON:"에이온", MDT:"메드트로닉", ZTS:"조에티스", REGN:"리제네론", SPOT:"스포티파이",
            MELI:"메르카도리브레", NU:"누홀딩스" }
     }
   },
@@ -328,13 +330,27 @@ window.HOLIDAY_DATA = {
   expiry: {
     KR: { wd:4, nth:2, big:[3,6,9,12], cell:"만기",
           bn:"코스피200 선물·옵션 동시만기", bo:"네 마녀의 날", mn:"코스피200 옵션 만기",
-          bd:"지수·주식 선물·옵션 함께 만기", d:"거래 08:45~15:20 (평소 15:45까지)" },
+          bd:"지수·주식 선물·옵션 함께 만기", d:"거래 08:45~15:20 (평소 15:45까지)",
+          // 위클리 옵션(코스피200 · 코스닥150): 월요일물·목요일물. 휴장이면 월요일물은 다음 거래일로, 목요일물은 앞 거래일로. 둘째 목요일은 월물과 겹쳐 목요일물이 없음
+          wk:{ cell:"위클리", mn:"위클리 옵션 만기", mo:"", d:"코스피200·코스닥150 · 거래 08:45~15:20" } },
     JP: { wd:5, nth:2, big:[3,6,9,12], cell:"SQ",
           bn:"닛케이225 메이저 SQ", bo:"メジャーSQ", mn:"닛케이225 미니 SQ", mo:"ミニSQ",
           bd:"닛케이225 라지 선물·옵션 분기물 정산", d:"SQ = 이날 구성 종목 시가 · 거래는 전 거래일 15:45까지" },
     US: { wd:5, nth:3, big:[3,6,9,12], cell:"만기",
           bn:"쿼드러플 위칭", bo:"Quad Witching", mn:"월물 옵션 만기", mo:"Monthly OpEx",
           bd:"S&P500 선물(E-mini) 거래 끝 09:30 ET", et:"09:30", d:"주식·지수 월물 옵션 만기" }
+  },
+
+  // 경제 지표 발표일 (2026-12-27 확인): 미국 = BLS(CPI·고용) · BEA(PCE·GDP) 공식 일정, 08:30 ET / 한국 = 국가데이터처 공표 일정(물가 08:00) · 한국은행 2027 통계 공표 일정(GDP 08:00, 기사) / 일본 = e-Stat 公表予定(전국 물가 08:30)
+  //   달력에는 미국 CPI·고용만, 나머지는 투자 정보 › 경제 지표 '다가오는 발표'에. at = 그 나라 시각
+  econ: {
+    US: { at: "08:30",
+      cpi: "2026-11-10 2026-12-10 2027-01-13 2027-02-11 2027-03-10 2027-04-13 2027-05-12 2027-06-10 2027-07-14 2027-08-11 2027-09-14 2027-10-14 2027-11-10 2027-12-10",
+      jobs: "2026-11-06 2026-12-04 2027-01-08 2027-02-05 2027-03-05 2027-04-02 2027-05-07 2027-06-04 2027-07-02 2027-08-06 2027-09-03 2027-10-08 2027-11-05 2027-12-03",
+      pce: "2027-01-28 2027-02-25 2027-03-31 2027-04-29 2027-05-27 2027-06-25 2027-07-29 2027-08-25 2027-09-30 2027-10-28 2027-11-24 2027-12-22",
+      gdp: "2027-01-28 2027-04-29 2027-07-29 2027-10-28" },
+    KR: { at: "08:00", cpi: "2026-12-31", gdp: "2027-01-21" },
+    JP: { at: "08:30", cpi: "2027-01-22 2027-02-19 2027-03-19" }
   },
 
   // FOMC (미국 연준 공개시장위원회) — 달력에는 회의 둘째 날(결정일, 미국 날짜)에 작게 'FOMC'
