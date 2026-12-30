@@ -28,7 +28,7 @@
 */
 window.HOLIDAY_DATA = {
   updated: "2026-12-27",
-  ver: "2026-12-31a",                     // 이 파일을 고칠 때마다 올리고, index.html 맨 아래 'HOLIDAY_DATA.ver >= …' 두 곳도 같게 (자동 업데이트가 이것으로 짝을 맞춤)
+  ver: "2026-12-31b",                     // 이 파일을 고칠 때마다 올리고, index.html 맨 아래 'HOLIDAY_DATA.ver >= …' 두 곳도 같게 (자동 업데이트가 이것으로 짝을 맞춤)
   from: "2026-01",
   to: "2027-12",
 

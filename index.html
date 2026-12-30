@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="hc-v" content="2026-12-31a">
+<meta name="hc-v" content="2026-12-31b">
 <script>
 /* 위젯 자동 업데이트의 첫 단계 — 저절로 받아 둔 새 화면(hc.upHtml)이 설치된 파일보다 새것이면 그것으로 엶.
    두 번 이어서 실패하거나 12초 안에 제대로 안 뜨면 버리고 설치된 파일로 돌아감. 받는 쪽은 아래 '자동 업데이트' */
@@ -347,7 +347,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .sc-add { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 12px 0 8px; border-radius: 14px; border: 1px solid var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
 .sc-add:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .sc-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
-.sc-form { flex: none; margin: 2px 0 8px; padding: 10px 12px 11px; border-radius: 12px; background: var(--bg2); }
+.sc-form { position: fixed; z-index: 19; padding: 12px 14px 13px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); box-shadow: var(--shadow); max-height: calc(100vh - 16px); overflow-y: auto; }   /* 목록 위에 떠서 — 창이 낮아도 다 보이게 */
 .sc-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
 .sc-day { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 7px; background: var(--bg); padding: 9px 6px 4px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sc-day b { font-size: 14.5px; font-weight: 700; color: var(--text); }
@@ -387,6 +387,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .sc-top b { font-size: 14.5px; color: var(--text); }
 .sc-lk { height: 30px; padding: 0 8px; margin-left: -2px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--accent); text-align: left; }
 .sc-lk:hover { background: var(--bg2); }
+.sc-pst { margin-left: auto; height: 24px; padding: 0 6px; margin-right: -4px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--accent); }
+.sc-pst:hover { background: var(--bg2); }
 .list { overflow-y: auto; min-height: 0; flex: 1; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
 .list::-webkit-scrollbar { width: 8px; }
 .list::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 8px; }
@@ -442,7 +444,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tip .t-orig { font-size: 11.5px; color: var(--muted); margin-left: 4px; font-weight: 500; }
 .tip .t-desc { font-size: 12px; color: var(--text2); margin-top: 1px; }
 /* 날짜 메모: 누른 날은 풍선이 고정되고 메모 칸이 열림 (쓰면 바로 저장, 이 기기에만) */
-.tip.pin { pointer-events: auto; }
+.tip.pin { pointer-events: auto; max-height: calc(100vh - 16px); overflow-y: auto; }
 .tip .t-memo { margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--line); }
 .tip h3 + .t-memo { margin-top: 0; padding-top: 0; border-top: 0; }
 .tip .t-memo > b { display: block; margin-bottom: 2px; font-size: 11.5px; font-weight: 700; color: var(--warn); }
@@ -793,6 +795,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .sc-ed { width: 38px; height: 34px; margin: -6px -6px -6px 0; }
   .sc-ed svg { width: 18px; height: 18px; }
   .sc-lk { height: 38px; font-size: 13.5px; }
+  .sc-pst { height: 30px; margin-top: -3px; margin-bottom: -3px; padding: 0 9px; font-size: 13.5px; }
   .t-repf input[type="text"], .t-tm input { height: 38px; font-size: 16px; }      /* 아이폰: 16px 미만이면 입력할 때 화면이 확대됨 */
   .t-wd button, .t-seg button, .t-fbar button { height: 36px; font-size: 14px; }
   .n-row { padding-top: 10px; padding-bottom: 10px; }
@@ -1492,7 +1495,7 @@ a.iv-co { display: inline-flex; align-items: center; }
 
 <script src="data.js"></script>
 <script>/* 새 화면이 브라우저에 남은 옛 data.js(최대 10분)와 만나면 새것을 바로 받음 — 판 번호는 data.js 의 ver 와 같게 */
-if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) document.write('<script src="data.js?v=2026-12-31a"><\/script>');</script>
+if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31b')) document.write('<script src="data.js?v=2026-12-31b"><\/script>');</script>
 <script>
 (function () {
   'use strict';
@@ -2357,7 +2360,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
         var mm = memoOf(k); if (mm) { var ls = mm.split('\n'); put({ k: k, t: '', g: 'me', memo: 1, n: ls[0], d: ls.slice(1).join(' · '), go: k }); }
       }
       if (!mk) continue;
-      xpOf(k).forEach(function (x) { var i = xpInfo(x, k); put({ k: k, t: '', g: 'mk', c: x.c, n: i.name, d: i.desc, tag: ['xp', i.tag], go: k }); });
+      xpOf(k).forEach(function (x) { var i = xpInfo(x, k); put({ k: k, t: '', g: 'mk', c: x.c, n: i.name, d: i.desc.split(' · ').filter(function (t) { return t.indexOf(i.name) < 0; }).join(' · '), tag: ['xp', i.tag], go: k }); });
       cbOf(k).forEach(function (x) {
         if (x.b.g === 'econ') return;                                  // 미국 물가·고용은 아래 지표에서
         var F = x.f, us = x.b.k === 'fomc', i = cbInfo(x), z, d = [], tag = ['fomc cb-' + x.b.c + (F.nd ? ' nd' : ''), i.tag];
@@ -2406,12 +2409,11 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
       '<span class="sc-t">' + o.t + (o.x ? '<small>' + o.x + '</small>' : '') + '</span><div class="sc-w"><div class="sc-n">' + n + '</div>' + (o.d || o.st === 2 ? '<div class="sc-d">' + esc([o.st === 2 ? '쉼' : '', o.d].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>' + right + '</div>';
   }
   function schHtml() {
-    var T = todayKey(), now = Date.now(), mon = schMob() || sch.mon === T.slice(0, 7) ? '' : sch.mon, first = T.slice(0, 8) + '01', a = T, b = addDayKey(T, sch.n), h = '', last = '';
+    var T = todayKey(), now = Date.now(), mon = schMob() || sch.mon === T.slice(0, 7) ? '' : sch.mon, first = T.slice(0, 8) + '01', a = T, b = addDayKey(T, sch.n), h = '', last = '', old = 0;
     if (mon) { a = mon + '-01'; b = key(+mon.slice(0, 4), +mon.slice(5), new Date(+mon.slice(0, 4), +mon.slice(5), 0).getDate()); }
     else {
-      var old = first < T ? schItems(first, addDayKey(T, -1), sch.f, true).length : 0;
-      if (old) h += '<button type="button" class="sc-lk" data-act="past">' + (sch.past ? '지난 일정 접기' : '이번 달 지난 일정 ' + old + '건 보기') + '</button>';
-      if (old && sch.past) a = first;
+      old = first < T ? schItems(first, addDayKey(T, -1), sch.f, true).length : 0;
+      if (old && sch.past) { a = first; old = 0; h += '<button type="button" class="sc-lk" data-act="past">지난 일정 접기</button>'; }
     }
     if (b > lastKey) b = lastKey;
     var L = a <= b ? schItems(a, b, sch.f, true) : [];
@@ -2420,7 +2422,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
       var n = Math.round((fromKey(k) - fromKey(T)) / 864e5), cl = [], pt = [];
       visible().forEach(function (c) { var s = dayState(c, k).state; if (s === 'closed' || s === 'tent') cl.push(c); else if (s === 'early' || s === 'time') pt.push('<span class="sc-cl pt">' + chip(c, 'part') + (s === 'early' ? '조기폐장' : '시간 변경') + '</span>'); });
       return '<div class="sc-day' + (n === 0 ? ' now' : '') + '"><b>' + (n === 0 ? '오늘 ' : n === 1 ? '내일 ' : '') + mdw(k) + '</b>' + (cl.length ? '<span class="sc-cl">' + cl.map(function (c) { return chip(c, 'closed'); }).join('') + '휴장</span>' : '') + pt.join('') +
-        (n > 1 ? '<small' + (n < 4 ? ' class="hot"' : '') + '>D-' + n + '</small>' : '') + '</div>';
+        (n > 1 ? '<small' + (n < 4 ? ' class="hot"' : '') + '>D-' + n + '</small>' : n === 0 && old ? '<button type="button" class="sc-pst" data-act="past" title="이번 달 지난 일정 보기">지난 ' + old + '건 보기</button>' : '') + '</div>';
     };
     var none = function () { return head(T) + '<div class="sc-none">오늘은 ' + { all: '', me: '내 ', mk: '시장 ', co: '기업 ' }[sch.f] + '일정이 없습니다</div>'; }, td = !mon;
     L.forEach(function (o) {
@@ -2455,6 +2457,12 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
     hideTip(); repForm = { k: k, id: id || null, tab: true };
     $('schForm').innerHTML = repFormHtml(k); $('schForm').hidden = false; repFormSync();
     var f = $('rpT'); try { f.focus({ preventScroll: true }); if (id) f.setSelectionRange(f.value.length, f.value.length); } catch (e) {}
+  }
+  function schFormPos() {                              // 넣기 칸 자리: '추가' 단추 아래, 화면 밖으로 나가면 위로 올림
+    var f = $('schForm'), L = $('listwrap').getBoundingClientRect(), nb = $('mnav'), lim = (nb && !nb.hidden && nb.offsetHeight ? nb.getBoundingClientRect().top : window.innerHeight) - 8, w = Math.min(L.width, 440, window.innerWidth - 16);
+    if (f.hidden) return;
+    f.style.width = w + 'px'; f.style.maxHeight = (lim - 8) + 'px'; f.style.left = Math.max(8, Math.min(L.right - w, window.innerWidth - w - 8)) + 'px';
+    f.style.top = Math.max(8, Math.min($('schAdd').getBoundingClientRect().bottom + 7, lim - f.offsetHeight)) + 'px';
   }
   function schSaved(r) {                               // 저장한 일정이 보이게
     var T = todayKey(), k = r.s < T && (!r.e || r.e >= T) ? T : r.s;
@@ -2555,6 +2563,10 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
     $('rpWd').hidden = !ev; $('rpDl').textContent = ev ? '기간' : '날짜';
     if (ev && !repForm.wt && !repForm.id && KEYRE.test($('rpD').value)) { var w = wdOf($('rpD').value); f.querySelectorAll('[data-wd]').forEach(function (x) { var on = +x.getAttribute('data-wd') === w; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }
     m.className = 't-fmsg'; m.textContent = ev ? '끝나는 날을 비우면 계속 · 시각은 안 써도 됨' : '끝나는 날(여러 날일 때)과 시각은 안 써도 됨' + (repForm.tab && !$('app').classList.contains('m') ? ' · 달력 날짜를 눌러도 됨' : '');
+    repFormPlace();
+  }
+  function repFormPlace() {                            // 요일 칸·안내 글로 높이가 바뀌면 자리도 다시
+    if (repForm && repForm.tab) schFormPos(); else if (tipPin) tipPlace(grid.querySelector('.cell[data-k="' + tipPin + '"]:not([data-out])'));
   }
   function repFormClick(b) {                           // 칸 안 단추 (처리했으면 true)
     var act = b.getAttribute('data-act'), r = repForm && repForm.id ? repById(repForm.id) : null, k = repForm && repForm.k, on;
@@ -2577,7 +2589,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
   function repChanged() { renderGrid(); renderList(); renderStatus(); if (tipPin) tipRefresh(); else hideTip(); }
   function repSaveForm() {
     var f = $('repF'), msg = $('rpMsg'), t = ($('rpT').value || '').trim().slice(0, 30), ev = +f.querySelector('.t-seg .on').getAttribute('data-ev');
-    var bad = function (m, id) { msg.textContent = m; msg.className = 't-fmsg bad'; if (id) try { $(id).focus(); } catch (e) {} };
+    var bad = function (m, id) { msg.textContent = m; msg.className = 't-fmsg bad'; repFormPlace(); if (id) try { $(id).focus(); } catch (e) {} };
     var wd = [].map.call(f.querySelectorAll('.t-wd button.on'), function (b) { return +b.getAttribute('data-wd'); }).sort();
     var s = $('rpD').value || '', e = $('rpD2').value || '', tm = $('rpTm').value || '', te = $('rpTe').value || '';
     if (!t) return bad('이름을 써 주세요 (예: 치과)', 'rpT');
@@ -2610,6 +2622,14 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
     if (!h) { hideTip(); return; }
     tipPin = pin ? k : null;
     tip.innerHTML = h; tip.hidden = false; tip.classList.toggle('pin', !!pin);
+    tipPlace(cell);
+    if (pin && lastPtr === 'mouse') {          // 마우스로 누르면 바로 쓸 수 있게 (손가락은 메모 칸을 눌러야 자판이 뜸)
+      var ta = $('memoTa');
+      if (ta) { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }
+    }
+  }
+  function tipPlace(cell) {                            // 풍선 자리: 칸 아래, 모자라면 위
+    if (!cell) return;
     var vw = window.innerWidth, vh = window.innerHeight, r = cell.getBoundingClientRect(), tr = tip.getBoundingClientRect();
     var left = r.left + r.width / 2 - tr.width / 2;
     left = Math.max(8, Math.min(left, vw - tr.width - 8));
@@ -2617,10 +2637,6 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
     if (nb && !nb.hidden && nb.offsetHeight) lim = Math.min(vh, nb.getBoundingClientRect().top);
     if (top + tr.height > lim - 8) top = r.top - tr.height - 6;
     tip.style.left = left + 'px'; tip.style.top = Math.max(8, top) + 'px';
-    if (pin && lastPtr === 'mouse') {          // 마우스로 누르면 바로 쓸 수 있게 (손가락은 메모 칸을 눌러야 자판이 뜸)
-      var ta = $('memoTa');
-      if (ta) { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }
-    }
   }
   function hideTip() { memoFlush(); if (repForm && !repForm.tab) repForm = null; tip.hidden = true; tip.classList.remove('pin'); tipPin = null; }
   var memoT = 0, memoK = null;
@@ -2828,6 +2844,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
     sch.f = b.getAttribute('data-f'); store.set('schF', sch.f); schPaint();
   });
   $('schAdd').onclick = function () { if (repForm && repForm.tab && !repForm.id) { repFormEnd(false); return; } schForm(sel || (!schMob() && sch.mon ? sch.mon + '-01' : todayKey())); };
+  window.addEventListener('resize', function () { if (repForm && repForm.tab) schFormPos(); });
   $('schForm').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) repFormClick(b); });
   $('schList').addEventListener('click', function (e) {
     var b = e.target.closest('button'), w = e.target.closest('.sc-row'), act = b && b.getAttribute('data-act'), k = b && b.getAttribute('data-k'), id = b && b.getAttribute('data-rid');
@@ -3058,7 +3075,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
     //  옮긴 뒤 따라오는 클릭은 버림. 작은 단추·입력 칸·링크·차트 그림·스크롤 막대 자리·메모 풍선·크기 손잡이는 제외. 시계만 보기에서는 시계(=창 전체)
     //  위 막대·시계를 그냥 두 번 누르면 시계만 ↔ 전체 (그대로)
     var dragFrom = null, dragEat = false;
-    var NOGRAB = 'button, input, select, textarea, a, label, [contenteditable], canvas, #tip, #grip, #hmTip, [data-nodrag]';
+    var NOGRAB = 'button, input, select, textarea, a, label, [contenteditable], canvas, #tip, #schForm, #grip, #hmTip, [data-nodrag]';
     var SOFT = '.cell, [role="button"], .hm-t, tr[data-i], tr[data-k], th[data-s], .st, .q-mi, .q-grp, .hm-it, .row, .sc-row';   // 줄 모양 단추(.st 등)는 단추여도 '누르는 칸'
     function onScrollbar(e) {                      // 스크롤 막대(가려지는 막대 포함) 자리를 누른 것인지 — 오른쪽·아래 16px
       for (var el = e.target; el && el.nodeType === 1; el = el.parentElement) {
@@ -5195,7 +5212,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31a')) documen
     $('listwrap').classList.toggle('l-news', t === 'news'); $('listwrap').classList.toggle('l-sch', t === 'sch');
     $('news').hidden = t !== 'news'; $('sched').hidden = t !== 'sch';
     [['ltNews', 'news'], ['ltSch', 'sch'], ['ltHol', 'hol']].forEach(function (x) { $(x[0]).classList.toggle('on', t === x[1]); $(x[0]).setAttribute('aria-selected', t === x[1]); });
-    if (t === 'sch') schPaint();
+    if (t === 'sch') schPaint(); else if (repForm && repForm.tab) repFormEnd(false);      // 다른 탭으로 가면 넣기 칸도 닫음
     if (t === 'news') { nRender(); nStatus(); } else nBadge();
     if (!news.timer || t === 'news') nTick();
     trInit(); trUi();
