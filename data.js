@@ -28,7 +28,7 @@
 */
 window.HOLIDAY_DATA = {
   updated: "2026-12-27",
-  ver: "2026-12-27e",                     // 이 파일을 고칠 때마다 올리고, index.html 맨 아래 'HOLIDAY_DATA.ver >= …' 두 곳도 같게 (자동 업데이트가 이것으로 짝을 맞춤)
+  ver: "2026-12-31a",                     // 이 파일을 고칠 때마다 올리고, index.html 맨 아래 'HOLIDAY_DATA.ver >= …' 두 곳도 같게 (자동 업데이트가 이것으로 짝을 맞춤)
   from: "2026-01",
   to: "2027-12",
 
@@ -437,6 +437,12 @@ window.HOLIDAY_DATA = {
     checked: "2026-12-27",
     // DART 공시 자료(지분 변동·자사주·공모주·배당)는 GitHub 작업(.github/workflows/dart.yml)이 data 가지에 모아 둠
     base: "https://raw.githubusercontent.com/nope2027/holiday-calendar/data/dart/",
+
+    // '일정' 탭의 실적 줄에 늘 보여 줄 큰 회사 (관심 기업 ☆ 은 따로 더해짐)
+    big: {
+      kr: ["005930","000660","373220","207940","005380","000270","012450","105560","055550","329180","068270","034020","035420","035720","005490","006400","066570","051910"],
+      us: ["NVDA","AAPL","MSFT","GOOGL","AMZN","META","AVGO","TSLA","NFLX","AMD","MU","ORCL","PLTR","INTC","QCOM","JPM","BAC","GS","V","LLY","WMT","COST"]
+    },
 
     // 한국 주주우대 — c 코드 · n 이름 · m 시장 · s 분야 · h 한 줄 · t [조건, 혜택] · w 받는 곳(없으면 증권사 앱 주주우대 메뉴) ·
     //   q 분기 말 명부로 정함 · x 덧붙임 · from 시작 · to 끝 · u 출처 · at 근거 날짜
