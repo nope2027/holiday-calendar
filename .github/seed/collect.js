@@ -6,7 +6,7 @@ const ym = p => Math.floor(p / 12) + '-' + String(p % 12 + 1).padStart(2, '0'), 
 HC.run = (f, ...a) => { HC.out = null; HC.st = '시작'; f(...a).then(o => { HC.out = o; HC.st = '끝'; }, e => { HC.st = '실패: ' + (e && e.message || e); }); return '돌리는 중 — HC.st 를 보세요'; };
 HC.sha = async () => { const h = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(JSON.stringify(HC.out))); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); };
 const pack = (pre, M, more) => { const O = Array.from({ length: 16 }, () => ({})), t = Date.now(), K = Object.keys(M).sort(); K.forEach(c => { O[shard(c)][c] = M[c]; }); return [...O.map((m, i) => [pre + '-' + i + '.json', JSON.stringify({ t, m })]), [pre + '-meta.json', JSON.stringify({ t, v: 1, n: K.length, e: K.reduce((m, c) => (M[c].e > m ? M[c].e : m), ''), ...more })]]; };
-const core = async (tag, args, out, vals) => { const s = await (await fetch(RAW + 'free.mjs', { cache: 'no-store' })).text(), a = s.indexOf('/*<' + tag), b = s.indexOf('/*' + tag + '>*/'); if (a < 0 || b < 0) throw new Error('free.mjs 표시 없음 ' + tag); return new Function(...args, s.slice(a, b) + '\nreturn {' + out + '};')(...vals); };
+const core = async (file, tag, args, out, vals) => { const s = await (await fetch(RAW + file, { cache: 'no-store' })).text(), a = s.indexOf('/*<' + tag), b = s.indexOf('/*' + tag + '>*/'); if (a < 0 || b < 0) throw new Error(file + ' 표시 없음 ' + tag); return new Function(...args, s.slice(a, b) + '\nreturn {' + out + '};')(...vals); };
 
 /* ── 한국: https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do 화면에서 ── */
 async function unz(buf) {                        // zip → [[이름, () => 바이트]…]
@@ -22,7 +22,7 @@ HC.krList = async () => {                        // 지금 올라온 파일 (새
   return [...F.filter(x => x.k === 'PL').slice(0, 8), ...F.filter(x => x.k === 'BS').slice(0, 2)];
 };
 HC.kr = async () => {
-  const L = await HC.krList(); if (L.length !== 10) throw new Error('목록 ' + L.length); let now = []; const K = await core('fin', ['unzipAll'], 'finRead, finOne', [() => now]), C = {}, M = {};
+  const L = await HC.krList(); if (L.length !== 10) throw new Error('목록 ' + L.length); let now = []; const K = await core('common.mjs', 'fin', ['unzipAll'], 'finRead, finOne', [() => now]), C = {}, M = {};
   for (const x of L) { HC.st = '한국 ' + x.f; now = await unz(await (await fetch('/cmm/downloadFnlttZip.do?fl_nm=' + x.f)).arrayBuffer()); K.finRead(null, x.k === 'BS', C); await nap(1500); }
   for (const c of Object.keys(C)) { const r = K.finOne(C[c]); if (r) M[c] = r; } if (Object.keys(M).length < 2000) throw new Error('회사 ' + Object.keys(M).length);
   return pack('fin', M, { src: L.map(x => x.f) });
@@ -93,7 +93,7 @@ HC.us = async names => {
 
 /* ── 중국: https://data.stats.gov.cn/dg/website/page.html#/pc/national/home 화면에서 ── */
 HC.cn = async () => {
-  const K = await core('cn', [], 'CN_Q, cnBuild', []), d = new Date(Date.now() + 9 * 36e5), n = d.getUTCFullYear() * 12 + d.getUTCMonth(), m = p => ym(p).replace('-', '') + 'MM', R = [];
+  const K = await core('free.mjs', 'cn', [], 'CN_Q, cnBuild', []), d = new Date(Date.now() + 9 * 36e5), n = d.getUTCFullYear() * 12 + d.getUTCMonth(), m = p => ym(p).replace('-', '') + 'MM', R = [];
   for (const [cid, I] of K.CN_Q) { HC.st = '중국 ' + Object.values(I)[0]; const j = await (await fetch('/dg/website/publicrelease/web/external/stream/esData', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cid, indicatorIds: Object.keys(I), daCatalogId: '', das: [{ text: '全国', value: '000000000000' }], showType: '1', dts: [m(n - 26) + '-' + m(n)], rootId: 'fc982599aa684be7969d7b90b1bd0e84' }) })).json(); for (const x of j.data || []) for (const v of x.values || []) if (I[v._id] && v.value !== '' && v.value != null && isFinite(+v.value)) R.push([I[v._id], x.code.slice(0, 4) + '-' + x.code.slice(4, 6), +v.value]); await nap(400); }
   return [['cnstat.json', JSON.stringify(K.cnBuild(R, Date.now()))]];
 };
