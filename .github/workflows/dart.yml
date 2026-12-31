@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/free.mjs', '.github/dart.mjs', '.github/seed/**', '.github/workflows/dart.yml']
+    paths: ['.github/*.mjs', '.github/seed/**', '.github/workflows/dart.yml']
 
 permissions:
   contents: write
