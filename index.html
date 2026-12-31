@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="hc-v" content="2026-12-31c">
+<meta name="hc-v" content="2026-12-31d">
 <script>
 /* 위젯 자동 업데이트의 첫 단계 — 저절로 받아 둔 새 화면(hc.upHtml)이 설치된 파일보다 새것이면 그것으로 엶.
    두 번 이어서 실패하거나 12초 안에 제대로 안 뜨면 버리고 설치된 파일로 돌아감. 받는 쪽은 아래 '자동 업데이트' */
@@ -144,6 +144,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   position: relative;
   overflow-y: auto;            /* 창을 아주 작게 줄이면 스크롤 */
 }
+.main.low { grid-template-rows: auto auto auto auto minmax(280px, 1fr); }      /* 낮은 PC 창: 목록이 두어 줄로 눌리지 않게 (스크립트가 붙임) */
 .top { grid-area: top; }
 .clocks { grid-area: clocks; }
 .status { grid-area: status; }
@@ -1490,7 +1491,7 @@ a.iv-co { display: inline-flex; align-items: center; }
 
 <script src="data.js"></script>
 <script>/* 새 화면이 브라우저에 남은 옛 data.js(최대 10분)와 만나면 새것을 바로 받음 — 판 번호는 data.js 의 ver 와 같게 */
-if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31c')) document.write('<script src="data.js?v=2026-12-31c"><\/script>');</script>
+if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) document.write('<script src="data.js?v=2026-12-31d"><\/script>');</script>
 <script>
 (function () {
   'use strict';
@@ -2541,7 +2542,8 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31c')) documen
   }
   function noteById(id) { return notes.filter(function (x) { return x.id === id; })[0] || null; }
   function noteFull() { return notes.filter(function (x) { return x.t.trim(); }); }                 // 빈 것(막 연 새 메모) 빼고
-  function noteSave() { store.set('notes', noteFull()); synSoon(); }
+  function noteSave() { store.set('notes', noteFull()); noteCnt(); synSoon(); }
+  function noteCnt() { setText($('noteCount'), String(noteFull().length || '')); }
   function noteWhen(t) { var p = partsIn(TZ.KR, t), d = dayGap(p.key, todayKey()); return d === 0 ? '오늘 ' + hhmm(p) : d === 1 ? '어제 ' + hhmm(p) : ivDay(p.key); }
   function noteText(s) { return esc(s).replace(/https?:\/\/(?:(?!&quot;|&#39;|&lt;|&gt;)\S)+/g, function (u) { return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>'; }); }      // 주소는 누를 수 있게
   function noteHtml(x) {
@@ -2552,15 +2554,16 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31c')) documen
       '<div class="nt-f"><span>' + (x.at ? noteWhen(x.at) : '') + '</span>' + bt('pin', x.pin ? '고정 풀기' : '고정') + bt('del', '지우기') + (ed ? bt('done', '완료', 'pri') : '') + '</div></div>';
   }
   function noteDraw(force) {                           // 쓰는 중에는 다시 그리지 않음 (force = 고치기를 열고 닫을 때)
-    var n = noteFull().length; setText($('noteCount'), n ? String(n) : '');
+    noteCnt();
     if ($('note').hidden || (nt.ed && !force)) return;
     noteFlush();
-    var q = $('noteQ').value.trim().toLowerCase(), L = notes.filter(function (x) { return x.id === nt.ed || x.t.toLowerCase().indexOf(q) >= 0; });
+    var q = $('noteQ').value.trim().toLowerCase(), L = notes.concat(nt.undo || []).filter(function (x) { return x.id === nt.ed || x.t.toLowerCase().indexOf(q) >= 0; });
     L.sort(function (a, b) { return !a.t - !b.t || b.pin - a.pin || b.at - a.at; }); if (nt.ed && !noteById(nt.ed).t) L.unshift(L.pop());      // 새로 쓰는 칸은 맨 위
-    $('noteList').innerHTML = (nt.undo ? '<div class="nt-u">메모를 지웠습니다 <button type="button" class="sc-lk" data-act="undo">되돌리기</button></div>' : '') + L.map(noteHtml).join('') +
-      (L.length ? '' : '<div class="sc-none">' + (q ? '찾는 메모가 없습니다.' : '아직 메모가 없습니다. <b>＋ 새 메모</b>를 눌러 쓰세요.') + '</div>');
+    $('noteList').innerHTML = L.map(function (x) {
+      return x === nt.undo ? '<div class="nt-u">메모를 지웠습니다 <button type="button" class="sc-lk" data-act="undo">되돌리기</button></div>' : noteHtml(x);      // 지운 그 자리에
+    }).join('') + (L.some(function (x) { return x !== nt.undo; }) ? '' : '<div class="sc-none">' + (q ? '찾는 메모가 없습니다.' : '아직 메모가 없습니다. <b>＋ 새 메모</b>를 눌러 쓰세요.') + '</div>');
     var ta = $('noteTa'); if (ta) { ta.value = noteById(nt.ed).t; noteFit(); }
-    $('noteQ').hidden = n < 5 && !q; synFoot('noteFoot', '쓰는 대로 저장 · ' + synWhere());
+    $('noteQ').hidden = noteFull().length < 5 && !q; synFoot('noteFoot', '쓰는 대로 저장 · ' + synWhere());
   }
   function noteFlush() {
     var ta = $('noteTa'), x = ta && noteById(ta.parentNode.getAttribute('data-id')); clearTimeout(nt.sT);
@@ -2577,6 +2580,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31c')) documen
     if (notes.length !== noteFull().length) { notes = noteFull(); noteSave(); }
     if (!quiet) noteDraw(true);
   }
+  function noteUndoEnd() { var u = $('noteList').querySelector('.nt-u'); nt.undo = null; if (u) u.remove(); noteDraw(); }
   function noteNew() { noteDone(true); var id = 'n' + newId(); notes.push({ id: id, t: '', at: 0, pin: 0 }); $('noteQ').value = ''; noteEdit(id); $('noteList').scrollTop = 0; }
   $('noteAdd').onclick = noteNew;
   $('noteQ').addEventListener('input', function () { noteDone(true); noteDraw(true); });
@@ -2592,7 +2596,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31c')) documen
     }
     else if (act === 'del' && x) {
       noteFlush(); if (nt.ed === x.id) nt.ed = ''; notes = notes.filter(function (y) { return y !== x; }); noteSave();
-      nt.undo = x.t.trim() ? x : null; clearTimeout(nt.uT); nt.uT = setTimeout(function () { nt.undo = null; noteDraw(); }, 8000); noteDraw(true);
+      nt.undo = x.t.trim() ? x : null; clearTimeout(nt.uT); nt.uT = setTimeout(noteUndoEnd, 8000); noteDraw(true);
     } else if (x && nt.ed !== x.id) noteEdit(x.id);
   });
   $('noteList').addEventListener('keydown', function (e) {
@@ -5428,6 +5432,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31c')) documen
       var b = e.target.closest('button[data-l]'), t = b && b.getAttribute('data-l'); if (!b) return;
       if (b.classList.contains('on')) $({ news: 'nList', sch: 'schList', note: 'noteList', hol: 'list' }[t]).scrollTop = 0;      // 보고 있는 탭을 또 누르면 맨 위로
       news.tab = t; store.set('ltab', t); nApplyTab();
+      if ($('main').classList.contains('low')) $('main').scrollTo({ top: 1e5, behavior: 'smooth' });      // 낮은 창: 누른 목록이 다 보이게
     });
   });
   $('nChips').addEventListener('click', function (e) {
@@ -7599,18 +7604,26 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31c')) documen
     }
     var m = $('main'), w = m.clientWidth;
     if (w > 0) { m.classList.toggle('wide', w >= 820); m.classList.toggle('tight', w < 505); m.classList.toggle('snug', w < 640); m.classList.toggle('nano', w < 446 && !mobile); }
+    updateLow();
     if (typeof qSyncRun === 'function') qSyncRun();
     var nk = [mobile, mview, news.tab, news.on, compact].join();     // 뉴스 탭이 보이고 안 보이고가 바뀔 때만
     if (nk !== nKeyLast) { nKeyLast = nk; nApplyTab(); }
   }
   var nKeyLast = '';
+  function updateLow() {                         // 세로로 쌓인 PC 화면에서 달력 아래가 180px 도 안 남으면 .low (6주짜리 달 · 낮은 창)
+    var m = $('main');
+    m.classList.toggle('low', !compact && !$('app').classList.contains('m') && !m.classList.contains('wide') && m.clientHeight - $('listwrap').offsetTop < 190);
+  }
   $('mnav').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-v]'); if (!b) return;
     if (b.getAttribute('data-v') === 'iv') { hideTip(); ivOpen(); return; }          // 투자 정보는 겹친 화면
     mview = b.getAttribute('data-v'); store.set('mview', mview); hideTip();
     updateWide();
   });
-  try { new ResizeObserver(updateWide).observe($('app')); } catch (e) { }
+  try {
+    new ResizeObserver(updateWide).observe($('app'));
+    var lowRo = new ResizeObserver(updateLow); $('main').querySelectorAll('.clocks, .status, .cal').forEach(function (x) { lowRo.observe(x); });
+  } catch (e) { }
   window.addEventListener('resize', updateWide);
 
   /* ── 자정 넘으면 새로 그림 ── */
