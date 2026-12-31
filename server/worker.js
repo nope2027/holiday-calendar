@@ -1,4 +1,4 @@
-/* 「도박장은 24시간 열려있다」 저장 서버 — Cloudflare Workers + D1 (무료 한도로 충분). 만드는 순서는 README.md
+/* 「도박장은 24시간 열려있다」 저장 서버 — Cloudflare Workers + D1 (무료 한도로 충분). 만드는 순서는 README.md · 게시판은 board.js
    카카오·네이버·구글로 로그인하면 일정·메모·관심 기업을 계정에 저장해 여러 기기에서 같이 씀 (앱: index.html '로그인 · 저장')
    비밀값: KEY (긴 무작위 글자 — 한 번 정하면 바꾸지 말 것. 바꾸면 지난 자료를 못 엶) · 쓸 곳만 KAKAO_ID/KAKAO_SECRET · NAVER_ID/NAVER_SECRET · GOOGLE_ID/GOOGLE_SECRET
    저장하는 것: 회원번호를 KEY 로 되돌릴 수 없게 바꾼 글자 + 일정·메모(AES-GCM 으로 잠금). 이메일·이름·프로필은 받지도 저장하지도 않음
@@ -6,6 +6,7 @@
    로그인: 앱이 비밀 글자 s 를 만들고 그 해시 d 와 확인 번호 n 만 주소에 붙여 브라우저로 엶 → 로그인 → 앱이 s 로 이용권(tok)을 받아 감
            (다른 사람이 보낸 로그인 주소에 속지 않게: 확인 번호를 보여 주고, 시작한 그 브라우저에서만 끝낼 수 있게 쿠키로 묶음)
    맞추기: 자료 하나 = [이름표 k, 고친 시각 t, 내용 v(지웠으면 null)]. 같은 이름표는 나중에 고친 것이 남음. r = 사용자마다 1씩 느는 번호 → '지난번 뒤로 바뀐 것'만 보냄 */
+import { TABLES, board, isOpen, wipe } from './board.js';
 const DAY = 864e5, PEND = 10 * 6e4, IDLE = 400 * DAY, MAX = 4000, PAGE = 200;
 const NAME = { kakao: '카카오', naver: '네이버', google: '구글' }, APP = 'https://nope2027.github.io/holiday-calendar/';
 
@@ -13,7 +14,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const b64u = b => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const rand = n => b64u(crypto.getRandomValues(new Uint8Array(n)));
-const sha = async s => b64u(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const sha = async s => b64u(await crypto.subtle.digest('SHA-256', enc.encode(s))), short = async uid => (await sha(uid)).slice(0, 10);      // short = 겉으로 보이는 '내 번호'
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
 /* 잠그기 · 회원번호 바꾸기 */
@@ -70,7 +71,7 @@ const db = env => (made ||= env.DB.batch([
   'CREATE TABLE IF NOT EXISTS sess (h TEXT PRIMARY KEY, uid TEXT, p TEXT, t INTEGER)',                           // 이용권(해시만) · 마지막에 쓴 날
   'CREATE TABLE IF NOT EXISTS usr (uid TEXT PRIMARY KEY, r INTEGER)',
   'CREATE TABLE IF NOT EXISTS rec (uid TEXT, k TEXT, t INTEGER, r INTEGER, v TEXT, PRIMARY KEY (uid, k)) WITHOUT ROWID',
-  'CREATE INDEX IF NOT EXISTS rec_r ON rec (uid, r)'].map(q => env.DB.prepare(q))).catch(e => { made = null; throw e; })).then(() => env.DB);
+  'CREATE INDEX IF NOT EXISTS rec_r ON rec (uid, r)', ...TABLES].map(q => env.DB.prepare(q))).catch(e => { made = null; throw e; })).then(() => env.DB);
 
 /* 화면 */
 const HEAD = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' };
@@ -112,11 +113,11 @@ async function back(req, env, url, p) {                                         
   } catch (e) { console.log('로그인', p, e.message); return oops(env, NAME[p] + '에서 확인하지 못했습니다. (' + e.message + ')', 502); }
   const uid = await userId(env, p, id);
   if (w.del) {
-    await DB.batch(['rec', 'usr', 'sess'].map(t => DB.prepare('DELETE FROM ' + t + ' WHERE uid = ?').bind(uid)));
+    await DB.batch([...['rec', 'usr', 'sess'].map(t => DB.prepare('DELETE FROM ' + t + ' WHERE uid = ?').bind(uid)), ...wipe(DB, uid)]);
     await P[p].bye(env, k).catch(e => console.log('연결 끊기', p, e.message));
   }
   await DB.prepare('UPDATE pend SET uid = ? WHERE s = ?').bind(uid, s).run();
-  return page(env, '끝', w.del ? '<h1>모두 지웠습니다</h1><p>서버에 저장된 일정·메모를 지우고 연결도 끊었습니다. 이 창을 닫으세요.</p>' : '<h1>로그인됐습니다</h1><p>이 창을 닫고 앱으로 돌아가세요. 몇 초 안에 맞춰집니다.</p>', 200, { 'Set-Cookie': 'hc=; Path=/cb; Max-Age=0' });
+  return page(env, '끝', w.del ? '<h1>모두 지웠습니다</h1><p>서버에 저장된 일정·메모·게시판 글을 지우고 연결도 끊었습니다. 이 창을 닫으세요.</p>' : '<h1>로그인됐습니다</h1><p>이 창을 닫고 앱으로 돌아가세요. 몇 초 안에 맞춰집니다.</p>', 200, { 'Set-Cookie': 'hc=; Path=/cb; Max-Age=0' });
 }
 
 /* 앱이 부르는 곳 — 글(JSON)로 보내고 받음 */
@@ -127,7 +128,7 @@ async function token(env, b) {                                                  
   const tok = rand(32), now = Date.now();
   await DB.batch([DB.prepare('DELETE FROM pend WHERE s = ?').bind(w.s), DB.prepare('DELETE FROM sess WHERE t < ?').bind(now - IDLE),
     DB.prepare('INSERT INTO sess (h, uid, p, t) VALUES (?, ?, ?, ?)').bind(await sha(tok), w.uid, w.p, now)]);
-  return { tok, p: w.p, u: (await sha(w.uid)).slice(0, 10) };                                   // u = 같은 계정인지 앱이 알아보는 짧은 표시
+  return { tok, p: w.p, u: await short(w.uid) };
 }
 async function sync(env, b, S, h) {
   const now = Date.now(), DB = await db(env), put = [], mine = {}, since = b.since > 0 ? Math.floor(b.since) : 0;
@@ -159,12 +160,19 @@ async function sync(env, b, S, h) {
   }
   return { now, rev: more ? L[PAGE - 1].r : (out.at(-2).results[0] || { r: 0 }).r, more, get };
 }
+const hits = new Map(); let minute = 0;
+function tooFast(who, most) {                                                                   // 한 곳(인터넷 주소·이용권)에서 1분에 most 번 넘게 부르면 (서버 한 대 안에서만 셈)
+  const t = Math.floor(Date.now() / 6e4), n = (t === minute && hits.get(who)) || 0; if (t !== minute) { hits.clear(); minute = t; } hits.set(who, n + 1); return n >= most;
+}
 async function api(req, env, name) {
-  let b = {}; if (req.method === 'POST') { const t = await req.text(); if (t.length > 3e6) return [{ err: 'big' }, 413]; try { b = JSON.parse(t); } catch { return [{ err: 'bad' }, 400]; } }
-  if (name === 'info') return [{ v: 1, login: ready(env) }, 200];
+  let b = {}; if (req.method === 'POST') { const t = await req.text(); if (t.length > 3e6) return [{ err: 'big' }, 413]; try { b = JSON.parse(t) || {}; } catch { return [{ err: 'bad' }, 400]; } }
+  if (name === 'info') return [{ v: 1, login: ready(env), board: isOpen(env) ? 1 : 0 }, 200];
   if (!ready(env).length) return [{ err: 'setup' }, 503];
+  const h = await sha(String(b.tok || ''));
+  if (tooFast('ip ' + req.headers.get('CF-Connecting-IP'), env.RATE || 300) || (b.tok && tooFast(h, env.RATE || 120))) return [{ err: 'fast' }, 429];
   if (name === 'token') return [await token(env, b), 200];
-  const h = await sha(String(b.tok || '')), DB = await db(env), S = b.tok && await DB.prepare('SELECT uid, p, t FROM sess WHERE h = ?').bind(h).first();
+  const DB = await db(env), S = b.tok && await DB.prepare('SELECT uid, p, t FROM sess WHERE h = ?').bind(h).first();
+  if (name === 'board') return [isOpen(env) ? await board(env, DB, S ? { uid: S.uid, u: await short(S.uid) } : null, b) : { err: 'off' }, 200];
   if (!S) return [{ err: 'login' }, 401];
   if (name === 'logout') { await DB.prepare('DELETE FROM sess WHERE h = ?').bind(h).run(); return [{ ok: 1 }, 200]; }
   const o = await sync(env, b, S, h); return [o, !o.err ? 200 : o.err === 'key' ? 500 : 413];
@@ -172,7 +180,7 @@ async function api(req, env, name) {
 
 export default {
   async fetch(req, env) {
-    const url = new URL(req.url), path = url.pathname, from = req.headers.get('Origin'), m = path.match(/^\/(info|token|sync|logout)$/);
+    const url = new URL(req.url), path = url.pathname, from = req.headers.get('Origin'), m = path.match(/^\/(info|token|sync|logout|board)$/);
     try {
       if (m) {
         const ok = !from || String(env.ORIGINS || '').split(/[\s,]+/).includes(from), cors = { ...HEAD, Vary: 'Origin', 'Access-Control-Allow-Origin': ok && from ? from : 'null' };
