@@ -11,15 +11,17 @@
 // 한 곳이 안 되면 그것만 건너뛰고 지난 자료를 그대로 둔다. 요청은 천천히, 하루 몇 번만.
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
+import { sleep, unzip, FIN_V, FIN_N, finShard, finRead, finOne } from './common.mjs';
 
 const OUT = process.argv[2] || 'out', FORCE = process.env.FORCE === '1', GAP = +(process.env.GAP || 700);
-const BASE = { dart: process.env.DART_WEB || 'https://dart.fss.or.kr', odart: process.env.ODART_WEB || 'https://opendart.fss.or.kr', bis: process.env.BIS_WEB || 'https://stats.bis.org', bisb: process.env.BISB_WEB || 'https://data.bis.org', sec: process.env.SEC_WEB || 'https://www.sec.gov', secd: process.env.SECD_WEB || 'https://data.sec.gov', edi: process.env.EDI_WEB || 'https://disclosure2dl.edinet-fsa.go.jp',
+const BASE = { dart: process.env.DART_WEB || 'https://dart.fss.or.kr', odart: process.env.ODART_WEB || 'https://opendart.fss.or.kr',
+  bis: process.env.BIS_WEB || 'https://stats.bis.org', bisb: process.env.BISB_WEB || 'https://data.bis.org', sec: process.env.SEC_WEB || 'https://www.sec.gov',
+  secd: process.env.SECD_WEB || 'https://data.sec.gov', edi: process.env.EDI_WEB || 'https://disclosure2dl.edinet-fsa.go.jp',
   ust: process.env.UST_WEB || 'https://home.treasury.gov', mof: process.env.MOF_WEB || 'https://www.mof.go.jp', nbs: process.env.NBS_WEB || 'https://data.stats.gov.cn' };
 const UA = 'Mozilla/5.0 (compatible; holiday-calendar/1.0; +https://github.com/nope2027/holiday-calendar)', UA_SEC = 'nope2027 holiday-calendar nope2027@users.noreply.github.com';   // SEC 가 정한 꼴: 이름 + 연락처 메일
 fs.mkdirSync(OUT, { recursive: true });
-const sleep = ms => new Promise(r => setTimeout(r, ms)), DAY = 864e5;
+const DAY = 864e5;
 const NOW = +(process.env.NOW || Date.now()), kst = new Date(NOW + 9 * 36e5), today = kst.toISOString().slice(0, 10);   // 한국 날짜
 const add = (k, n) => new Date(Date.parse(k + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10), diff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / DAY);
 const wd = k => new Date(k + 'T00:00:00Z').getUTCDay();
@@ -31,7 +33,11 @@ async function get(u, gap = GAP, raw = false, body = null) {
   for (let i = 0; ; i++) {
     try {
       calls++; await sleep(gap);
-      const r = await fetch(u, { ...(body ? { method: 'POST', body } : {}), signal: AbortSignal.timeout(raw ? 240000 : 30000), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), 'User-Agent': u.startsWith(BASE.sec) || u.startsWith(BASE.secd) ? UA_SEC : UA, 'Accept-Encoding': 'gzip, deflate', 'Accept-Language': 'ko-KR,ko;q=0.9', ...(u.includes('/downloadFnlttZip.do') ? { Referer: BASE.odart + '/disclosureinfo/fnltt/dwld/main.do' } : {}) } });
+      const r = await fetch(u,
+        { ...(body ? { method: 'POST', body } : {}), signal: AbortSignal.timeout(raw ? 240000 : 30000),
+        headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), 'User-Agent': u.startsWith(BASE.sec) || u.startsWith(BASE.secd) ? UA_SEC : UA,
+          'Accept-Encoding': 'gzip, deflate', 'Accept-Language': 'ko-KR,ko;q=0.9',
+          ...(u.includes('/downloadFnlttZip.do') ? { Referer: BASE.odart + '/disclosureinfo/fnltt/dwld/main.do' } : {}) } });
       if (!r.ok) { const b = i ? '' : text(await r.text().catch(() => '')).slice(0, 300); if (b) console.log(new URL(u).host, r.status, b); throw Object.assign(new Error('HTTP ' + r.status), { st: r.status }); }
       return raw ? Buffer.from(await r.arrayBuffer()) : await r.text();
     } catch (e) {
@@ -40,17 +46,25 @@ async function get(u, gap = GAP, raw = false, body = null) {
     }
   }
 }
-const text = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const text = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g,
+  '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
 /* 1) 기준금리 */
 async function rate() {
-  const row = l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '')), from = add(today, -800), W = ['KR', 'JP', 'US', 'CN'], o = { t: NOW, last: {}, h: {} }, day = /^\d{4}-\d\d-\d\d$/, num = v => v !== '' && v != null && isFinite(+v); let R = [];
+  const row = l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '')), from = add(today, -800),
+    W = ['KR', 'JP', 'US', 'CN'], o = { t: NOW, last: {}, h: {} }, day = /^\d{4}-\d\d-\d\d$/, num = v => v !== '' && v != null && isFinite(+v);
+  let R = [];
   try {                                                                                                                // 묶음 파일: 나라마다 한 줄, 날짜마다 한 칸
-    const T = unzip(await get(BASE.bisb + '/static/bulk/WS_CBPOL_csv_col.zip', GAP, true), /\.csv$/i).toString('utf8').split(/\r?\n/), H = row(T[0]), F = H.indexOf('FREQ'), A = H.indexOf('REF_AREA'); if (F < 0 || A < 0) throw new Error('BIS 묶음 모양이 다름');
+    const T = unzip(await get(BASE.bisb + '/static/bulk/WS_CBPOL_csv_col.zip', GAP, true), /\.csv$/i).toString('utf8').split(/\r?\n/), H = row(T[0]),
+      F = H.indexOf('FREQ'), A = H.indexOf('REF_AREA');
+    if (F < 0 || A < 0) throw new Error('BIS 묶음 모양이 다름');
     for (const l of T.slice(1)) { if (!/^"?D"?,/.test(l)) continue; const r = row(l); if (r[F] === 'D' && W.includes(r[A])) H.forEach((h, i) => { if (h >= from && day.test(h) && num(r[i])) R.push([r[A], h, +r[i]]); }); }
     if (!W.slice(0, 3).every(c => R.some(r => r[0] === c))) throw new Error('BIS 묶음에 나라가 빠짐');
   } catch (e) {
-    console.log(e.message); const L = (await get(BASE.bis + '/api/v1/data/WS_CBPOL/D.KR+JP+US+CN/all?startPeriod=' + from + '&detail=dataonly&format=csv')).trim().split(/\r?\n/), H = row(L[0]), [A, T, V] = ['REF_AREA', 'TIME_PERIOD', 'OBS_VALUE'].map(k => H.indexOf(k)); if (A < 0 || T < 0 || V < 0) throw new Error('BIS 모양이 다름: ' + H.join(','));
+    console.log(e.message);
+    const L = (await get(BASE.bis + '/api/v1/data/WS_CBPOL/D.KR+JP+US+CN/all?startPeriod=' + from + '&detail=dataonly&format=csv')).trim().split(/\r?\n/),
+      H = row(L[0]), [A, T, V] = ['REF_AREA', 'TIME_PERIOD', 'OBS_VALUE'].map(k => H.indexOf(k));
+    if (A < 0 || T < 0 || V < 0) throw new Error('BIS 모양이 다름: ' + H.join(','));
     R = L.slice(1).map(row).filter(r => day.test(r[T]) && num(r[V])).map(r => [r[A], r[T], +r[V]]);
   }
   R.sort((a, b) => (a[1] < b[1] ? -1 : 1)); for (const [c, d, v] of R) { const h = o.h[c] ||= []; if (!h.length || h[h.length - 1][1] !== v) h.push([d, v]); o.last[c] = d; }
@@ -59,10 +73,15 @@ async function rate() {
 
 /* 1-3) 중국 — 국가통계국 월별 표 (열쇠 없음, 하루 한 번). 표 번호 → { 지표 번호: 이름 }. 물가는 '작년 같은 달 = 100', 산업생산·소매판매는 1월을 따로 안 내서 2월 칸에 1~2월 합계 */
 /*<cn — seed/collect.js 가 가져다 씀*/
-const CN_Q = [['5c7452825c7c4dcba391db5ca7f335c5', { '53180dfb9c14411ba4b762307c85920c': 'cpi', '71be3d43d2fb44188199840272463ae0': 'core' }], ['809d2522b0fe4be89142650341b19083', { '4ae9047687934a6390984c21d6ddab96': 'cpi', c2050e97c49a4763a6d0f0f38bf0b4ed: 'core' }],
-  ['60e8b361f11c4a878c652a6487a25561', { '150633e52b9a470a9a9fd1b296dd6c5b': 'ppi' }], ['93ffbb1aa85740d3aa2618371508b606', { a09aa989bdcf4cffa2021795722eb916: 'pmi' }], ['7a64a6e25aec4a8e9dde044ecd9e2cce', { '88a150208f6e4a1db8babe41ae700f66': 'npmi' }],
+const CN_Q = [['5c7452825c7c4dcba391db5ca7f335c5', { '53180dfb9c14411ba4b762307c85920c': 'cpi', '71be3d43d2fb44188199840272463ae0': 'core' }],
+  ['809d2522b0fe4be89142650341b19083', { '4ae9047687934a6390984c21d6ddab96': 'cpi', c2050e97c49a4763a6d0f0f38bf0b4ed: 'core' }],
+  ['60e8b361f11c4a878c652a6487a25561', { '150633e52b9a470a9a9fd1b296dd6c5b': 'ppi' }],
+    ['93ffbb1aa85740d3aa2618371508b606', { a09aa989bdcf4cffa2021795722eb916: 'pmi' }],
+    ['7a64a6e25aec4a8e9dde044ecd9e2cce', { '88a150208f6e4a1db8babe41ae700f66': 'npmi' }],
   ['ee3b7046b390415b9b7745e3d16f6052', { '3888eac6062945a79c8a27e5f13d4953': 'un' }], ['3f2e14f0542348ed9fe02476eca3450b', { ef1b1765960d45a29b4d7c4ca91be916: 'ip', '21e7072e9f384209aedb56e69a18216e': 'ip2' }],
-  ['d0cb882c7f27443ab6b3ef9421901961', { aaac57d54d2e465d91bc9f3ea1a8618e: 'rt', e3ca151b53d347b78d1e179e5ebf1d33: 'rt2' }], ['82130c6621a745cda3d64b090e733383', { e03f2232631f41cd9d754a7d7feb4a81: 'm2' }], ['7e11b47c828d4e4e925f1c5a98305558', { '788f44b0f310403fbd308b77d6f83890': 'ex' }]];
+  ['d0cb882c7f27443ab6b3ef9421901961', { aaac57d54d2e465d91bc9f3ea1a8618e: 'rt', e3ca151b53d347b78d1e179e5ebf1d33: 'rt2' }],
+    ['82130c6621a745cda3d64b090e733383', { e03f2232631f41cd9d754a7d7feb4a81: 'm2' }],
+    ['7e11b47c828d4e4e925f1c5a98305558', { '788f44b0f310403fbd308b77d6f83890': 'ex' }]];
 function cnBuild(R, t) {                                                                                               // R = [[지표 이름, '2026-11', 값]…]
   const M = {}; for (const [k, p, v] of R) (M[k] ||= {})[p] = /^(cpi|core|ppi)$/.test(k) ? Math.round((v - 100) * 10) / 10 : v;
   for (const k of ['ip', 'rt']) for (const p in M[k + '2'] || {}) if (p.endsWith('-02') && M[k] && !(p in M[k])) M[k][p] = M[k + '2'][p];
@@ -71,12 +90,17 @@ function cnBuild(R, t) {                                                        
 }
 /*cn>*/
 async function cnstat() {
-  const J = seedJ('cnstat.json'), old = read('cnstat'), sd = why => { if (J && !(old && (old.t >= J.t || old.e > J.e))) { write('cnstat', J); return '씨앗 ' + J.e + ' (' + why + ')'; } if (!old) throw new Error(why); return '그대로 ' + old.e + ' (' + why + ')'; };
+  const J = seedJ('cnstat.json'), old = read('cnstat'), sd = why => {
+    if (J && !(old && (old.t >= J.t || old.e > J.e))) { write('cnstat', J); return '씨앗 ' + J.e + ' (' + why + ')'; } if (!old) throw new Error(why);
+    return '그대로 ' + old.e + ' (' + why + ')';
+  };
   if (NOW - (meta.cnNo || 0) < 7 * DAY) return sd('국가통계국 쉬는 중');
   const m0 = add(today, -790).slice(0, 7).replace('-', ''), m1 = today.slice(0, 7).replace('-', ''), R = [];
   try {
     for (const [cid, I] of CN_Q) {
-      const j = JSON.parse(await get(BASE.nbs + '/dg/website/publicrelease/web/external/stream/esData', GAP * 2, false, JSON.stringify({ cid, indicatorIds: Object.keys(I), daCatalogId: '', das: [{ text: '全国', value: '000000000000' }], showType: '1', dts: [m0 + 'MM-' + m1 + 'MM'], rootId: 'fc982599aa684be7969d7b90b1bd0e84' })));
+      const j = JSON.parse(await get(BASE.nbs + '/dg/website/publicrelease/web/external/stream/esData', GAP * 2, false,
+        JSON.stringify({ cid, indicatorIds: Object.keys(I), daCatalogId: '', das: [{ text: '全国', value: '000000000000' }], showType: '1',
+        dts: [m0 + 'MM-' + m1 + 'MM'], rootId: 'fc982599aa684be7969d7b90b1bd0e84' })));
       for (const d of j.data || []) for (const v of d.values || []) if (I[v._id] && v.value !== '' && v.value != null && isFinite(+v.value)) R.push([I[v._id], d.code.slice(0, 4) + '-' + d.code.slice(4, 6), +v.value]);
     }
     const o = cnBuild(R, NOW); write('cnstat', o); return o.e + '까지 ' + R.length + '칸';
@@ -86,15 +110,35 @@ async function cnstat() {
 /* 1-2) 국채 금리 — 최근 45일은 날마다, 그 앞은 한 주에 하나 */
 async function yld() {
   const old = read('yld') || {}, from = add(today, -740), W = ['y2', 'y10', 'y30'], o = { t: NOW }, e = [], csv = t => t.split(/\r?\n/).map(l => l.split(',').map(x => x.replace(/"/g, '').trim()));
-  const put = (M, T, cols, dt) => { const h = T.findIndex(r => r[0] === 'Date'), ix = cols.map(c => (T[h] || []).indexOf(c)); if (h < 0 || ix.some(i => i < 0)) throw new Error('국채 금리 모양이 다름'); for (const r of T.slice(h + 1)) { const d = dt(r[0]); if (d && d >= from) M.set(d, ix.map(i => (r[i] && isFinite(+r[i]) ? +r[i] : null))); } };
-  const thin = M => { const D = [...M.keys()].sort(), K = D.filter((d, i) => d >= add(today, -45) || !D[i + 1] || wd(D[i + 1]) <= wd(d) || diff(D[i + 1], d) > 6), z = {}; W.forEach((k, j) => { z[k] = K.filter(d => M.get(d)[j] != null).map(d => [d, M.get(d)[j]]); }); return z; };
+  const put = (M, T, cols, dt) => {
+    const h = T.findIndex(r => r[0] === 'Date'), ix = cols.map(c => (T[h] || []).indexOf(c)); if (h < 0 || ix.some(i => i < 0)) throw new Error('국채 금리 모양이 다름');
+    for (const r of T.slice(h + 1)) { const d = dt(r[0]); if (d && d >= from) M.set(d, ix.map(i => (r[i] && isFinite(+r[i]) ? +r[i] : null))); }
+  };
+  const thin = M => {
+    const D = [...M.keys()].sort(), K = D.filter((d, i) => d >= add(today, -45) || !D[i + 1] || wd(D[i + 1]) <= wd(d) || diff(D[i + 1], d) > 6), z = {};
+    W.forEach((k, j) => { z[k] = K.filter(d => M.get(d)[j] != null).map(d => [d, M.get(d)[j]]); }); return z;
+  };
   const back = c => { const M = new Map(); W.forEach((k, j) => ((old[c] || {})[k] || []).forEach(([d, v]) => { const r = M.get(d) || [null, null, null]; r[j] = v; if (d >= from) M.set(d, r); })); return M; };
-  try { const M = new Map(); for (let y = +from.slice(0, 4); y <= kst.getUTCFullYear(); y++) put(M, csv(await get(BASE.ust + '/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/' + y + '/all?type=daily_treasury_yield_curve&field_tdr_date_value=' + y + '&page&_format=csv')), ['2 Yr', '10 Yr', '30 Yr'], v => { const m = v.match(/^(\d\d)\/(\d\d)\/(\d{4})$/); return m && m[3] + '-' + m[1] + '-' + m[2]; }); if (M.size < 200) throw new Error('미국 국채 ' + M.size + '일'); o.US = thin(M); } catch (x) { e.push(x.message); if (old.US) o.US = old.US; }
   try {
-    const D = v => { const m = (v || '').match(/^(\d{4})\/(\d+)\/(\d+)$/); return m && m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0'); }, U = BASE.mof + '/english/policy/jgbs/reference/interest_rate/', c = ['2Y', '10Y', '30Y'], cur = csv(await get(U + 'jgbcme.csv')), first = cur.map(r => D(r[0])).find(Boolean) || today; let M = back('JP'); const last = [...M.keys()].sort().pop();
+    const M = new Map();
+    for (let y = +from.slice(0, 4); y <= kst.getUTCFullYear(); y++) put(M,
+      csv(await get(BASE.ust + '/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/' + y +
+        '/all?type=daily_treasury_yield_curve&field_tdr_date_value=' + y + '&page&_format=csv')),
+      ['2 Yr', '10 Yr', '30 Yr'], v => {
+      const m = v.match(/^(\d\d)\/(\d\d)\/(\d{4})$/); return m && m[3] + '-' + m[1] + '-' + m[2];
+    });
+    if (M.size < 200) throw new Error('미국 국채 ' + M.size + '일'); o.US = thin(M);
+  } catch (x) { e.push(x.message); if (old.US) o.US = old.US; }
+  try {
+    const D = v => {
+      const m = (v || '').match(/^(\d{4})\/(\d+)\/(\d+)$/); return m && m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+    }, U = BASE.mof + '/english/policy/jgbs/reference/interest_rate/', c = ['2Y', '10Y', '30Y'], cur = csv(await get(U + 'jgbcme.csv')),
+      first = cur.map(r => D(r[0])).find(Boolean) || today;
+    let M = back('JP'); const last = [...M.keys()].sort().pop();
     if (!last || last < add(first, -8)) { M = new Map(); put(M, csv(await get(U + 'historical/jgbcme_all.csv')), c, D); } put(M, cur, c, D); if (M.size < 60) throw new Error('일본 국채 ' + M.size + '일'); o.JP = thin(M);
   } catch (x) { e.push(x.message); if (old.JP) o.JP = old.JP; }
-  if (!o.US && !o.JP) throw new Error(e.join(' · ')); write('yld', o); if (e.length) throw new Error(e.join(' · ')); return ['US', 'JP'].map(c => c + ' ' + o[c].y10.length + '개 ~' + o[c].y10[o[c].y10.length - 1]).join(' · ');
+  if (!o.US && !o.JP) throw new Error(e.join(' · ')); write('yld', o); if (e.length) throw new Error(e.join(' · '));
+  return ['US', 'JP'].map(c => c + ' ' + o[c].y10.length + '개 ~' + o[c].y10[o[c].y10.length - 1]).join(' · ');
 }
 
 /* 2) 청약 달력 — 이번 달부터 석 달 */
@@ -128,7 +172,9 @@ async function dayList(k, day) {
       const no = (m[1].match(/rcpNo=(\d{14})/) || [])[1]; if (!no) continue;
       const td = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => x[1]); if (td.length < 5) continue;
       const d = text(td[4]).replace(/\./g, '-'); if (d !== day) continue;                                         // 그날 것만
-      L.push({ no, d, tm: text(td[0]), mk: (td[1].match(/>\s*([유코넥기])\s*<\/span>/) || [])[1] || '', cc: (td[1].match(/openCorpInfoNew\('(\d{8})'/) || [])[1] || '', n: text((td[1].match(/<a[\s\S]*?<\/a>/) || [''])[0]).replace(/\s+IR$/, ''), r: text(td[2]), w: text(td[3]) });
+      L.push({ no, d, tm: text(td[0]), mk: (td[1].match(/>\s*([유코넥기])\s*<\/span>/) || [])[1] || '',
+        cc: (td[1].match(/openCorpInfoNew\('(\d{8})'/) || [])[1] || '', n: text((td[1].match(/<a[\s\S]*?<\/a>/) || [''])[0]).replace(/\s+IR$/, ''),
+        r: text(td[2]), w: text(td[3]) });
     }
   }
   return L;
@@ -160,7 +206,14 @@ function events(past, from, to) {                                               
 }
 async function earnKr() {
   let S = read('earnkr');
-  if (!S) { S = { list: [] }; for (const l of fs.readFileSync(new URL('./seed/earnkr.txt', import.meta.url), 'utf8').split('\n')) { if (!l || l[0] === '#') continue; const [c, cc, mk, n, a, b] = l.split('|'), P = [...a.split(','), ...b.split(',')].filter(Boolean).map(x => ['2026-' + x.slice(0, 2) + '-' + x.slice(2), '']); S.list.push({ c, cc, mk, n, p: P.sort((x, y) => (x[0] < y[0] ? -1 : 1)) }); } }
+  if (!S) {
+    S = { list: [] };
+    for (const l of fs.readFileSync(new URL('./seed/earnkr.txt', import.meta.url), 'utf8').split('\n')) {
+      if (!l || l[0] === '#') continue;
+      const [c, cc, mk, n, a, b] = l.split('|'), P = [...a.split(','), ...b.split(',')].filter(Boolean).map(x => ['2026-' + x.slice(0, 2) + '-' + x.slice(2), '']);
+      S.list.push({ c, cc, mk, n, p: P.sort((x, y) => (x[0] < y[0] ? -1 : 1)) });
+    }
+  }
   const by = new Map(S.list.map(x => [x.cc, x])); let n = 0;
   for (const x of ((read('disc') || {}).list || []).filter(x => x.k === 'earn' && !x.fx && /영업\(잠정\)실적/.test(x.r)).reverse()) {
     let s = by.get(x.cc); const con = /연결/.test(x.r); if (!s) { if (!con) continue; s = { c: '', cc: x.cc, mk: x.mk, n: x.n, p: [] }; by.set(x.cc, s); S.list.push(s); }
@@ -172,7 +225,11 @@ async function earnKr() {
   const C = codes(), AL = { '00105855': '010120', '00106368': '011780', '00937324': '161390', '00878696': '326030', '00261443': '036570' };      // 이름표와 이름이 다른 곳: LS일렉트릭·금호석유·한국타이어·SK바이오팜·NC
   for (const s of S.list) s.c ||= C.get(s.n) || AL[s.cc] || '';
   S.t = NOW; write('earnkr', S);
-  const ev = []; for (const s of S.list) { if (s.mk === '기') continue; for (const d of events(s.p.map(q => q[0]), add(today, -4), add(today, 100))) ev.push([d, s.c, s.cc, s.n, s.mk, 0, '']); for (const q of s.p) if (q[0] >= add(today, -30)) ev.push([q[0], s.c, s.cc, s.n, s.mk, 1, q[1]]); }
+  const ev = [];
+  for (const s of S.list) {
+    if (s.mk === '기') continue; for (const d of events(s.p.map(q => q[0]), add(today, -4), add(today, 100))) ev.push([d, s.c, s.cc, s.n, s.mk, 0, '']);
+    for (const q of s.p) if (q[0] >= add(today, -30)) ev.push([q[0], s.c, s.cc, s.n, s.mk, 1, q[1]]);
+  }
   ev.sort((a, b) => (a[0] < b[0] ? -1 : 1)); return { ev, n };
 }
 // 미국 종목 → SEC 회사 번호(CIK) · 2026-12-27 sec.gov/files/company_tickers.json. 목록에 없는 종목만 그 파일을 다시 받음. 쉼표 뒤 = 지주회사로 바뀌기 전 번호
@@ -182,7 +239,9 @@ const secWait = () => NOW - (meta.secNo || 0) < 20 * 36e5;                      
 function earnUsSeed() {                                                                                                // 브라우저로 한 번에 모아 둔 발표일에서 다음 날짜만 어림
   const T = fs.readFileSync(new URL('./seed/earnus.txt', import.meta.url), 'utf8'), ev = [], at = (T.match(/(\d{4}-\d\d-\d\d) 확인/) || [])[1] || '';
   for (const l of T.split('\n')) {
-    const m = l.match(/^([A-Z][A-Z_]*):(.+)$/); if (!m) continue; const P = quarterly(m[2].split(',').map(x => ['20' + x.slice(0, 2) + '-' + x.slice(2, 4) + '-' + x.slice(4, 6), { a: 'am', p: 'pm' }[x[6]] || ''])), D = P.map(q => q[0]);
+    const m = l.match(/^([A-Z][A-Z_]*):(.+)$/); if (!m) continue;
+    const P = quarterly(m[2].split(',').map(x => ['20' + x.slice(0, 2) + '-' + x.slice(2, 4) + '-' + x.slice(4, 6), { a: 'am', p: 'pm' }[x[6]] || ''])),
+      D = P.map(q => q[0]);
     for (const d of events(D, add(today, -4), add(today, 100))) ev.push([d, m[1], (P.find(q => add(q[0], EXP) === d) || [])[1] || '', 0, '']);
   }
   ev.sort((a, b) => (a[0] < b[0] ? -1 : 1)); return { t: NOW, seed: at, ev };
@@ -190,15 +249,28 @@ function earnUsSeed() {                                                         
 async function earnUs(old) {
   if (old && !old.seed && !FORCE && NOW - (meta.ok.sec || 0) < 20 * 36e5) return old;
   if (secWait()) throw new Error('SEC 쉬는 중');
-  globalThis.window = {}; createRequire(import.meta.url)('../data.js'); const U = globalThis.window.HOLIDAY_DATA.heatmap.us, K = [...new Set((U.list + ' ' + (U.more || '')).split(/\s+/).map(x => x.split(':')[0]).filter(Boolean))];
+  globalThis.window = {}; createRequire(import.meta.url)('../data.js');
+  const U = globalThis.window.HOLIDAY_DATA.heatmap.us, K = [...new Set((U.list + ' ' + (U.more || '')).split(/\s+/).map(x => x.split(':')[0]).filter(Boolean))];
   const T = {}; for (const m of US_CIK.matchAll(/(?:^|\s)([A-Z][A-Z_]*):([\d,]+)/g)) T[m[1]] = m[2].split(',');
-  if (K.some(k => !T[k]) && meta.ok.us === NOW) try { for (const x of Object.values(JSON.parse(await get(BASE.sec + '/files/company_tickers.json', 200)))) T[x.ticker.replace('-', '_')] ||= [x.cik_str]; } catch (e) { console.log(e.message); }
+  if (K.some(k => !T[k]) && meta.ok.us === NOW) try {
+    for (const x of Object.values(JSON.parse(await get(BASE.sec + '/files/company_tickers.json', 200)))) T[x.ticker.replace('-', '_')] ||= [x.cik_str];
+  } catch (e) { console.log(e.message); }
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), ev = [], miss = []; let ok = 0;
   for (const k of K) {
     const cik = T[k]; if (!cik) { miss.push(k); continue; }
-    const R = []; try { for (const c of cik) R.push([c, JSON.parse(await get(BASE.secd + '/submissions/CIK' + String(c).padStart(10, '0') + '.json', 160)).filings.recent]); } catch (e) { if (!R.length) { if (!ok && (e.st === 403 || miss.length > 4)) { meta.secNo = NOW; throw e; } miss.push(k); continue; } }
+    const R = [];
+    try {
+      for (const c of cik) R.push([c, JSON.parse(await get(BASE.secd + '/submissions/CIK' + String(c).padStart(10, '0') + '.json', 160)).filings.recent]);
+    } catch (e) { if (!R.length) { if (!ok && (e.st === 403 || miss.length > 4)) { meta.secNo = NOW; throw e; } miss.push(k); continue; } }
     ok++; const P = [];
-    for (const [c, r] of R) r.form.forEach((f, i) => { if (f !== '8-K' || !/2\.02/.test(r.items[i] || '')) return; const a = Object.fromEntries(fmt.formatToParts(new Date(r.acceptanceDateTime[i])).map(x => [x.type, x.value])), d = a.year + '-' + a.month + '-' + a.day, h = +a.hour + a.minute / 60; if (d >= add(today, -420) && !P.some(q => Math.abs(diff(q[0], d)) <= 3)) P.push([d, h < 9.5 ? 'am' : h >= 16 ? 'pm' : '', 'https://www.sec.gov/Archives/edgar/data/' + c + '/' + r.accessionNumber[i].replace(/-/g, '') + '/' + (r.primaryDocument[i] || '')]); });
+    for (const [c, r] of R) r.form.forEach((f, i) => {
+      if (f !== '8-K' || !/2\.02/.test(r.items[i] || '')) return;
+      const a = Object.fromEntries(fmt.formatToParts(new Date(r.acceptanceDateTime[i])).map(x => [x.type, x.value])), d = a.year + '-' + a.month + '-' + a.day,
+        h = +a.hour + a.minute / 60;
+      if (d >= add(today, -420) && !P.some(q => Math.abs(diff(q[0], d)) <= 3))
+        P.push([d, h < 9.5 ? 'am' : h >= 16 ? 'pm' : '',
+        'https://www.sec.gov/Archives/edgar/data/' + c + '/' + r.accessionNumber[i].replace(/-/g, '') + '/' + (r.primaryDocument[i] || '')]);
+    });
     P.sort((x, y) => (x[0] < y[0] ? -1 : 1)); const Q = quarterly(P), D = Q.map(q => q[0]);
     for (const d of events(D, add(today, -4), add(today, 100))) ev.push([d, k, (P.find(q => add(q[0], EXP) === d) || [])[1] || '', 0, '']);
     for (const q of Q) if (q[0] >= add(today, -30)) ev.push([q[0], k, q[1], 1, q[2]]);
@@ -212,24 +284,6 @@ async function earn() {
 }
 
 /* 5) 종목 이름표 */
-function unzipAll(b) {                                                                                                 // [이름, 내용] 전부 (이름은 UTF-8 표시가 없으면 EUC-KR)
-  let e = b.length - 22; while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('zip 이 아님');
-  const O = []; for (let p = b.readUInt32LE(e + 16), i = b.readUInt16LE(e + 10); i > 0; i--) {
-    const nl = b.readUInt16LE(p + 28), o = b.readUInt32LE(p + 42), s = o + 30 + b.readUInt16LE(o + 26) + b.readUInt16LE(o + 28), z = b.subarray(s, s + b.readUInt32LE(p + 20));
-    O.push([new TextDecoder(b.readUInt16LE(p + 8) & 0x800 ? 'utf-8' : 'euc-kr').decode(b.subarray(p + 46, p + 46 + nl)), () => (b.readUInt16LE(p + 10) ? zlib.inflateRawSync(z) : z), b.readUInt16LE(p + 10)]);
-    p += 46 + nl + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
-  }
-  return O;
-}
-function unzip(b, re) {                                                                                                // 압축 파일에서 이름이 맞는 첫 파일
-  let e = b.length - 22; while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('zip 이 아님');
-  for (let p = b.readUInt32LE(e + 16), i = b.readUInt16LE(e + 10); i > 0; i--) {
-    const nl = b.readUInt16LE(p + 28), o = b.readUInt32LE(p + 42);
-    if (re.test(b.toString('latin1', p + 46, p + 46 + nl))) { const s = o + 30 + b.readUInt16LE(o + 26) + b.readUInt16LE(o + 28), z = b.subarray(s, s + b.readUInt32LE(p + 20)); return b.readUInt16LE(p + 10) ? zlib.inflateRawSync(z) : z; }
-    p += 46 + nl + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
-  }
-  throw new Error('zip 안에 없음');
-}
 let codeMap = null;
 function codes() { return codeMap ||= new Map(((read('kr') || {}).list || []).map(x => [x[1], x[0]])); }                // 공시회사명 → 종목 코드
 const idx = L => { const m = {}; return v => (v in m ? m[v] : (m[v] = L.push(v) - 1)); };
@@ -245,64 +299,43 @@ async function kr() {                                                           
   if (L.length < +(process.env.KR_MIN || 2000)) throw new Error('기업개황 상장사 ' + L.length); L.sort((a, b) => (a[0] < b[0] ? -1 : 1)); write('kr', { t: NOW, ind, list: L }); codeMap = null; return L.length + '곳';
 }
 // 가나 → 소리 열쇠(영문 소문자): 앱에서 한글로 쳐도 찾게. 탁음·반탁음·긴소리를 뭉갬 (トヨタ·도요타·토요타 → toyota)
-const KANA = {}; for (const [k, r] of [['アイウエオ', ''], ['カキクケコ', 'k'], ['ガギグゲゴ', 'k'], ['サシスセソ', 's'], ['ザジズゼゾ', 's'], ['ナニヌネノ', 'n'], ['ハヒフヘホ', 'h'], ['バビブベボ', 'p'], ['パピプペポ', 'p'], ['マミムメモ', 'm'], ['ラリルレロ', 'r']]) [...k].forEach((c, i) => { KANA[c] = r + 'aiueo'[i]; });
+const KANA = {};
+for (const [k, r] of [['アイウエオ', ''], ['カキクケコ', 'k'], ['ガギグゲゴ', 'k'], ['サシスセソ', 's'], ['ザジズゼゾ', 's'], ['ナニヌネノ', 'n'], ['ハヒフヘホ', 'h'], ['バビブベボ', 'p'],
+  ['パピプペポ', 'p'], ['マミムメモ', 'm'], ['ラリルレロ', 'r']]) [...k].forEach((c, i) => { KANA[c] = r + 'aiueo'[i]; });
 Object.assign(KANA, { タ: 'ta', チ: 'si', ツ: 'su', テ: 'te', ト: 'to', ダ: 'ta', ヂ: 'si', ヅ: 'su', デ: 'te', ド: 'to', ヤ: 'ya', ユ: 'yu', ヨ: 'yo', ワ: 'wa', ヲ: 'o', ン: 'n', ヴ: 'pu', ヰ: 'i', ヱ: 'e' });
 function kanaKey(t) {
   let o = ''; for (const c of t.normalize('NFKC')) {
     const y = { ャ: 'a', ュ: 'u', ョ: 'o' }[c], v = { ァ: 'a', ィ: 'i', ゥ: 'u', ェ: 'e', ォ: 'o' }[c];
-    if (y) o = /si$/.test(o) ? o.slice(0, -1) + y : o.replace(/[ie]$/, '') + 'y' + y; else if (v) o = /hu$/.test(o) ? o.slice(0, -2) + 'p' + v : /(^|[aeiou])u$/.test(o) ? o.slice(0, -1) + 'w' + v : o.replace(/[aiueo]$/, '') + v;
+    if (y) o = /si$/.test(o) ? o.slice(0, -1) + y : o.replace(/[ie]$/, '') + 'y' + y;
+    else if (v) o = /hu$/.test(o) ? o.slice(0, -2) + 'p' + v : /(^|[aeiou])u$/.test(o) ? o.slice(0, -1) + 'w' + v : o.replace(/[aiueo]$/, '') + v;
     else if (KANA[c]) o += KANA[c]; else if (/[0-9A-Za-z]/.test(c)) o += c.toLowerCase();
   }
   return o.replace(/ou/g, 'o').replace(/([aiueo])\1+/g, '$1');
 }
 async function jp() {                                                                                                  // [코드, 이름, 영문, 소리 열쇠, 업종 번호, 결산월]
-  const T = new TextDecoder('shift_jis').decode(unzip(await get(BASE.edi + '/searchdocument/codelist/Edinetcode.zip', GAP, true), /\.csv$/i)).split(/\r?\n/), row = l => [...l.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(m => (m[1] ?? m[2] ?? '').replace(/""/g, '"').trim());
-  const H = row(T[1]), at = re => H.findIndex(h => re.test(h)), I = { li: at(/^上場区分/), n: at(/^提出者名$/), e: at(/^提出者名（英字）/), y: at(/^提出者名（ヨミ）/), g: at(/^提出者業種/), c: at(/^証券コード/), m: at(/^決算日/) }; if (Object.values(I).some(v => v < 0)) throw new Error('EDINET 모양이 다름: ' + H.join(',').slice(0, 100));
+  const T = new TextDecoder('shift_jis').decode(unzip(await get(BASE.edi + '/searchdocument/codelist/Edinetcode.zip', GAP, true), /\.csv$/i)).split(/\r?\n/),
+    row = l => [...l.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(m => (m[1] ?? m[2] ?? '').replace(/""/g, '"').trim());
+  const H = row(T[1]), at = re => H.findIndex(h => re.test(h)),
+    I = { li: at(/^上場区分/), n: at(/^提出者名$/), e: at(/^提出者名（英字）/), y: at(/^提出者名（ヨミ）/), g: at(/^提出者業種/), c: at(/^証券コード/), m: at(/^決算日/) };
+  if (Object.values(I).some(v => v < 0)) throw new Error('EDINET 모양이 다름: ' + H.join(',').slice(0, 100));
   const L = [], ind = [], ix = idx(ind), seen = new Set();
   for (const r of T.slice(2).map(row)) {
     if (r[I.li] !== '上場') continue; const c = (r[I.c] || '').match(/^([0-9][0-9A-Z]{3})0$/); if (!c || seen.has(c[1])) continue; seen.add(c[1]);
-    const n = r[I.n].normalize('NFKC').replace(/株式会社|（株）|\(株\)/g, '').replace(/\s+/g, ' ').trim(), e = r[I.e].normalize('NFKC').replace(/[\s,.]*\b(co|corp|corporation|inc|ltd|limited|company|kabushiki kaisha|k\.k)\b[\s,.]*/gi, ' ').replace(/[\s,.]+$/, '').trim();
+    const n = r[I.n].normalize('NFKC').replace(/株式会社|（株）|\(株\)/g, '').replace(/\s+/g, ' ').trim(),
+      e = r[I.e].normalize('NFKC').replace(/[\s,.]*\b(co|corp|corporation|inc|ltd|limited|company|kabushiki kaisha|k\.k)\b[\s,.]*/gi, ' ').replace(/[\s,.]+$/, '').trim();
     L.push([c[1], n, e.slice(0, 44), kanaKey(r[I.y].normalize('NFKC').replace(/カブシキ[ガカ]イシャ/g, '')).slice(0, 26), ix(r[I.g]), +(r[I.m].match(/^(\d+)月/) || [])[1] || 0]);
   }
   if (L.length < +(process.env.JP_MIN || 3000)) throw new Error('EDINET 상장사 ' + L.length); L.sort((a, b) => (a[0] < b[0] ? -1 : 1)); write('jp', { t: NOW, ind, list: L }); return L.length + '곳';
 }
-/*<fin — seed/collect.js(브라우저)가 이 표시 사이를 그대로 가져다 씀. Node 전용 함수를 쓰지 말 것*/
-/* 분기·연간 실적: 보고서마다 '3개월'과 '누적'이 있고(은행·보험·증권 꼴은 누적만), 4분기 = 1년치 − 3분기 누적. 연결 재무제표가 있으면 연결, 없으면 별도 */
-const FIN_V = 1, FIN_N = 16, finShard = c => [...c].reduce((s, x) => (s * 31 + x.charCodeAt(0)) % 997, 7) % FIN_N;           // 앱의 ivFinS 와 같은 셈
-function finCols(h, q) {                                                                                               // 칸 이름 → [몇 달 전, 'm' 석 달 | 'c' 누적]
-  return h.map(x => { x = x.trim(); if (q === 4) return x === '당기' ? [0, 'c'] : x === '전기' ? [12, 'c'] : x === '전전기' ? [24, 'c'] : null; const m = x.match(/^(당기|전기) \S+\s*(3개월|누적|말)$/) || x.match(/^(당기) \S*(말)$/); return m ? [m[1] === '당기' ? 0 : 12, m[2] === '3개월' ? 'm' : 'c'] : null; });
-}
-const FIN_K = { 'ifrs-full_Revenue': 'r', dart_OperatingIncomeLoss: 'o', 'ifrs-full_ProfitLossFromOperatingActivities': 'o', 'ifrs-full_ProfitLoss': 'n', 'ifrs-full_ProfitLossAttributableToOwnersOfParent': 'w' }, FIN_B = { 'ifrs-full_EquityAttributableToOwnersOfParent': 'w', 'ifrs-full_Equity': 'e', 'ifrs-full_Liabilities': 'l' };
-const FIN_NM = [[/^(?:[IⅠ1]\s*\.?\s*)?(?:매출액?|영업수익|수익\(매출액\)|매출액\(영업수익\)|영업수익\(매출액\))$/, 'r'], [/^(?:[IVXⅠ-Ⅹ\d]+\s*\.?\s*)?영업(?:이익|손실|손익)(?:\(손실\)|\(이익\))?$/, 'o'], [/^(?:[IVXⅠ-Ⅹ\d]+\s*\.?\s*)?(?:연결)?(?:당기|분기|반기)순(?:이익|손실|손익)(?:\(손실\)|\(이익\))?$/, 'n']];
-function finRead(buf, bs, C) {
-  for (const [name, body] of unzipAll(buf)) {
-    const con = /연결/.test(name) ? 1 : 0, L = new TextDecoder('euc-kr').decode(body()).split('\n'), H = L[0].replace(/\r$/, '').split('\t'); if (H[1] !== '종목코드' || H[7] !== '결산기준일' || H[10] !== '항목코드') throw new Error('재무정보 모양이 다름: ' + H.slice(0, 11).join(',').slice(0, 90));
-    const Q = /1분기보고서/.test(name) ? 1 : /반기보고서/.test(name) ? 2 : /3분기보고서/.test(name) ? 3 : /사업보고서/.test(name) ? 4 : 0; if (!Q) throw new Error('보고서 이름: ' + name); const cols = finCols(H.slice(12), Q);
-    for (let i = 1; i < L.length; i++) {
-      const c = L[i].split('\t'); if (c.length < 13) continue; const cd = c[1].slice(1, -1); if (!/^[0-9][0-9A-Z]{5}$/.test(cd)) continue;
-      const nm = c[11].trim(); let k = (bs ? FIN_B : FIN_K)[c[10]], std = 1; if (!k && !bs) { const f = FIN_NM.find(x => x[0].test(nm)); if (!f) continue; k = f[1]; std = 0; } if (!k) continue;
-      const p = +c[7].slice(0, 4) * 12 + +c[7].slice(5, 7) - 1, x = C[cd] ||= { f: +c[6] || 12, u: c[9] || 'KRW', s: [{}, {}], b: [null, null] };
-      if (bs) { const v = num(c[12]); if (v != null) { const b = x.b[con]; if (!b || b.p < p) x.b[con] = { p, [k]: v }; else if (b.p === p) b[k] ??= v; } continue; }
-      cols.forEach((a, j) => { if (!a) return; const v = num(c[12 + j]); if (v == null) return; const y = p - a[0], r = (x.s[con][y] ||= { q: Q, m: {}, c: {}, z: {} }), id = a[1] + k, sp = (std ? 2 : 0) + (Q === 4 && a[0] === 0 ? 1 : 0); if (r[a[1]][k] != null && r.z[id] >= sp) return; r[a[1]][k] = v; r.z[id] = sp; });      // 표준 항목 먼저. 분기는 새 보고서가 고쳐 적은 값(회사를 떼어 낸 뒤에도 작년과 같은 기준), 1년치는 그해 사업보고서 값 — 새 파일부터 읽음
-    }
-  }
-}
-const num = t => { t = String(t || '').replace(/[,\s]/g, ''); return /^-?\d+(\.\d+)?$/.test(t) ? +t : null; };
-const uk = v => { if (v == null) return null; const x = v / 1e8, a = Math.abs(x); return a >= 100 ? Math.round(x) : +x.toFixed(a >= 10 ? 1 : 2); };      // 억 단위
-const ym = p => Math.floor(p / 12) + '-' + String(p % 12 + 1).padStart(2, '0');
-function finOne(x) {
-  const latest = s => Math.max(0, ...Object.keys(s).filter(p => s[p].m.n != null || s[p].c.n != null || s[p].c.o != null).map(Number)), a = latest(x.s[1]), con = a && a >= latest(x.s[0]) ? 1 : 0, S = x.s[con], L = con ? a : latest(x.s[0]); if (!L) return null;
-  const q0 = S[L].q, qv = (i, k) => { const p = L - 3 * i, q = ((q0 - 1 - i) % 4 + 4) % 4 + 1, r = S[p]; if (!r) return null; if (r.m[k] != null) return r.m[k]; if (r.c[k] == null) return null; if (q === 1) return r.c[k]; const b = S[p - 3]; return b && b.c[k] != null ? r.c[k] - b.c[k] : null; };
-  const R = k => { const o = []; for (let i = 0; i < 9; i++) o.push(uk(qv(i, k))); while (o.length && o[o.length - 1] == null) o.pop(); return o; };
-  const own = i => qv(i, 'w') ?? qv(i, 'n'), t4 = [0, 1, 2, 3].map(own), yd = S[L].c.w ?? S[L].c.n ?? (q0 === 1 ? S[L].m.w ?? S[L].m.n : null), Y = Object.keys(S).map(Number).filter(p => S[p].q === 4 && (S[p].c.n != null || S[p].c.o != null)).sort((m, n) => n - m).slice(0, 4).map(p => [ym(p), uk(S[p].c.r), uk(S[p].c.o), uk(S[p].c.n), uk(S[p].c.w ?? S[p].c.n)]);
-  const b = x.b[con] || x.b[con ? 0 : 1], cum = k => uk(S[L].c[k] ?? (q0 === 1 ? S[L].m[k] : null)), o = { e: ym(L), q: q0, c: con, r: R('r'), o: R('o'), n: R('n'), y: Y, d: [cum('r'), cum('o'), cum('n'), uk(yd)], t: t4.every(v => v != null) ? uk(t4.reduce((m, v) => m + v, 0)) : null, b: b ? [ym(b.p), uk(b.w ?? b.e), uk(b.e), uk(b.l)] : null };
-  if (x.u !== 'KRW') o.u = x.u; return o.r.length || o.o.length || o.n.length ? o : null;
-}
-/*fin>*/
 const SEED = new URL('./seed/', import.meta.url), seedJ = f => { try { return JSON.parse(fs.readFileSync(new URL(f, SEED), 'utf8')); } catch { return null; } };
 function seedFin(pre, dir) {                                                                                           // 사용자 PC 브라우저로 모아 둔 조각(seed/<pre>-0~15.json)이 data 가지 것보다 새로우면 옮김
   const m = seedJ(pre + '-meta.json'), old = read(dir + '/meta'); if (!m) return null; if (old && (old.sd || old.t) >= m.t) return '그대로 ' + old.n + '곳';
-  fs.mkdirSync(path.join(OUT, dir), { recursive: true }); for (const f of fs.readdirSync(SEED)) { const k = f.match(new RegExp('^' + pre + '-(\\d+|meta)\\.json$')); if (!k) continue; const j = seedJ(f); if (k[1] === 'meta') { j.sd = j.t; if (old && old.e > j.e) j.e = old.e; } else finKeep(j.m, read(dir + '/' + k[1])); write(dir + '/' + k[1], j); } return '씨앗 ' + m.n + '곳 · ' + m.e + '까지';
+  fs.mkdirSync(path.join(OUT, dir), { recursive: true });
+  for (const f of fs.readdirSync(SEED)) {
+    const k = f.match(new RegExp('^' + pre + '-(\\d+|meta)\\.json$')); if (!k) continue; const j = seedJ(f);
+    if (k[1] === 'meta') { j.sd = j.t; if (old && old.e > j.e) j.e = old.e; } else finKeep(j.m, read(dir + '/' + k[1])); write(dir + '/' + k[1], j);
+  }
+  return '씨앗 ' + m.n + '곳 · ' + m.e + '까지';
 }
 function finKeep(m, o) {                                                                                                // DART 열쇠로 먼저 들어온 것(더 새 분기·잠정 실적)은 지킴
   for (const c in (o && o.m) || {}) if (!m[c] || o.m[c].e > m[c].e) m[c] = o.m[c]; else if (o.m[c].p && o.m[c].p.e > m[c].e) m[c].p = o.m[c].p;
@@ -313,26 +346,43 @@ function usFin() {                                                              
 }
 async function fin() {
   if (NOW - (meta.finNo || 0) < 7 * DAY) return finSeed('내려받기 쉬는 중');
-  const h = await get(BASE.odart + '/disclosureinfo/fnltt/dwld/list.do'), Q = { FQ: 1, HY: 2, TQ: 3, FY: 4 }, F = [...h.matchAll(/download_ext002\('(\d{4})',\s*'(FQ|HY|TQ|FY)',\s*'(BS|PL)',\s*'(\d{4}_[1-4]Q_(?:BS|PL)_\d{14}\.zip)'\)/g)].map(m => ({ n: +m[1] * 4 + Q[m[2]], k: m[3], f: m[4] })).sort((a, b) => b.n - a.n);
-  const PL = F.filter(x => x.k === 'PL').slice(0, 8), BS = F.filter(x => x.k === 'BS').slice(0, 2), src = [...PL, ...BS].map(x => x.f); if (PL.length < 8 || BS.length < 2) throw new Error('재무정보 목록이 비었음 ' + PL.length + '·' + BS.length);
+  const h = await get(BASE.odart + '/disclosureinfo/fnltt/dwld/list.do'), Q = { FQ: 1, HY: 2, TQ: 3, FY: 4 },
+    F = [...h.matchAll(/download_ext002\('(\d{4})',\s*'(FQ|HY|TQ|FY)',\s*'(BS|PL)',\s*'(\d{4}_[1-4]Q_(?:BS|PL)_\d{14}\.zip)'\)/g)].map(m => ({ n: +m[1] * 4 + Q[m[2]],
+      k: m[3], f: m[4] })).sort((a,
+    b) => b.n - a.n);
+  const PL = F.filter(x => x.k === 'PL').slice(0, 8), BS = F.filter(x => x.k === 'BS').slice(0, 2), src = [...PL, ...BS].map(x => x.f);
+  if (PL.length < 8 || BS.length < 2) throw new Error('재무정보 목록이 비었음 ' + PL.length + '·' + BS.length);
   const old = read('fin/meta'); if (old && old.v === FIN_V && String(old.src) === String(src)) return '그대로 ' + old.n + '곳';
   const C = {}; for (const x of [...PL, ...BS]) {
-    const z = await get(BASE.odart + '/cmm/downloadFnlttZip.do?fl_nm=' + x.f, GAP * 2, true); if (z.length < 100 || z.readUInt32LE(0) !== 0x04034b50) { meta.finNo = NOW; console.log('재무정보 ' + x.f + ' 이 zip 이 아님 ' + z.length + ': ' + text(z.toString('utf8', 0, 3000)).slice(0, 110)); return finSeed('GitHub 에서는 내려받기가 안 됨'); }
+    const z = await get(BASE.odart + '/cmm/downloadFnlttZip.do?fl_nm=' + x.f, GAP * 2, true);
+    if (z.length < 100 || z.readUInt32LE(0) !== 0x04034b50) {
+      meta.finNo = NOW; console.log('재무정보 ' + x.f + ' 이 zip 이 아님 ' + z.length + ': ' + text(z.toString('utf8', 0, 3000)).slice(0, 110));
+      return finSeed('GitHub 에서는 내려받기가 안 됨');
+    }
     finRead(z, x.k === 'BS', C);
   }
   const O = Array.from({ length: FIN_N }, () => ({})); let n = 0, e = ''; for (const c of Object.keys(C).sort()) { const r = finOne(C[c]); if (r) { O[finShard(c)][c] = r; n++; if (r.e > e) e = r.e; } }
-  if (n < +(process.env.FIN_MIN || 2000)) throw new Error('재무정보 회사 ' + n); fs.mkdirSync(path.join(OUT, 'fin'), { recursive: true }); O.forEach((m, i) => { finKeep(m, read('fin/' + i)); write('fin/' + i, { t: NOW, m }); }); write('fin/meta', { t: NOW, v: FIN_V, n, e, src }); return n + '곳 · ' + e + '까지';
+  if (n < +(process.env.FIN_MIN || 2000)) throw new Error('재무정보 회사 ' + n); fs.mkdirSync(path.join(OUT, 'fin'), { recursive: true });
+  O.forEach((m, i) => { finKeep(m, read('fin/' + i)); write('fin/' + i, { t: NOW, m }); }); write('fin/meta', { t: NOW, v: FIN_V, n, e, src });
+  return n + '곳 · ' + e + '까지';
 }
 function econ() { const n = seedJ('econ.json'), o = read('econ'); if (n && !(o && o.t >= n.t)) write('econ', n); return n ? '발표일 ' + n.t : '없음'; }                      // 새로 나온 경제 지표 발표일 (예약 작업이 seed/econ.json 에 적음)
 async function us() {                                                                                                  // [종목, 이름] 큰 회사부터 5,000곳
   if (secWait()) return 'SEC 쉬는 중'; let J; try { J = await get(BASE.sec + '/files/company_tickers.json', 300); } catch (e) { meta.secNo = NOW; throw e; }
-  const L = [], seen = new Set(); for (const x of Object.values(JSON.parse(J))) { if (L.length >= 5000 || seen.has(x.cik_str) || !/^[A-Z][A-Z.-]{0,5}$/.test(x.ticker)) continue; seen.add(x.cik_str); L.push([x.ticker.replace('-', '_'), x.title.slice(0, 40)]); }
+  const L = [], seen = new Set();
+  for (const x of Object.values(JSON.parse(J))) {
+    if (L.length >= 5000 || seen.has(x.cik_str) || !/^[A-Z][A-Z.-]{0,5}$/.test(x.ticker)) continue; seen.add(x.cik_str);
+    L.push([x.ticker.replace('-', '_'), x.title.slice(0, 40)]);
+  }
   if (L.length < +(process.env.US_MIN || 3000)) throw new Error('SEC 이름표 ' + L.length); write('us', { t: NOW, list: L }); return L.length + '곳';
 }
 
 const did = {};
-for (const [k, f, h] of [['kr', kr, 166], ['jp', jp, 166], ['rate', rate, 20], ['cnstat', cnstat, 20], ['yld', yld, 5], ['ipocal', ipocal, 5], ['disc', disc, 1.6], ['fin', fin, 20], ['finus', usFin, 1], ['us', us, 166], ['econ', econ, 1], ['earn', earn, 1.6]]) {
+for (const [k, f, h] of [['kr', kr, 166], ['jp', jp, 166], ['rate', rate, 20], ['cnstat', cnstat, 20], ['yld', yld, 5], ['ipocal', ipocal, 5],
+  ['disc', disc, 1.6], ['fin', fin, 20], ['finus', usFin, 1], ['us', us, 166], ['econ', econ, 1], ['earn', earn, 1.6]]) {
   if (!FORCE && NOW - (meta.ok[k] || 0) < h * 36e5) { did[k] = '쉼'; continue; }
-  try { did[k] = await f(); if (!/^SEC 쉬는 중/.test(did[k])) meta.ok[k] = NOW; delete meta.err[k]; } catch (e) { meta.err[k] = [NOW, String(e.message).slice(0, 160)]; console.log('::warning::' + k + ': ' + String(e.message).slice(0, 200)); }
+  try { did[k] = await f(); if (!/^SEC 쉬는 중/.test(did[k])) meta.ok[k] = NOW; delete meta.err[k]; } catch (e) {
+    meta.err[k] = [NOW, String(e.message).slice(0, 160)]; console.log('::warning::' + k + ': ' + String(e.message).slice(0, 200));
+  }
 }
 meta.t = NOW; meta.calls = calls; write('meta', meta); console.log('모음', JSON.stringify(did, null, 1), '요청', calls);
