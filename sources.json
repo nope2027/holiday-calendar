@@ -4,5 +4,7 @@
   "off": [],
   "_use": "종목 하나만 지정 — \"기호\": \"출처:거래소 기호\". 예: \"@NDX\": \"lighter:US100\" · \"SAMSUNG\": \"hl:xyz:SMSN\" · \"@KR200\": \"gate:KR200_USDT*k\" (*k = 원/달러를 곱함, *j = 엔/달러)",
   "use": {},
-  "updated": "2026-11-29"
+  "_sync": "로그인 · 저장 서버 주소 (Cloudflare Worker, 만드는 법은 server/README.md). 비어 있으면 앱에 로그인 칸이 안 보임. 예: \"https://hc-sync.○○○.workers.dev\"",
+  "sync": "",
+  "updated": "2026-12-31"
 }
