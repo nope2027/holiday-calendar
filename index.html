@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="hc-v" content="2026-12-31d">
+<meta name="hc-v" content="2026-12-31e">
 <script>
 /* 위젯 자동 업데이트의 첫 단계 — 저절로 받아 둔 새 화면(hc.upHtml)이 설치된 파일보다 새것이면 그것으로 엶.
    두 번 이어서 실패하거나 12초 안에 제대로 안 뜨면 버리고 설치된 파일로 돌아감. 받는 쪽은 아래 '자동 업데이트' */
@@ -180,7 +180,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .icon:hover { background: var(--bg2); color: var(--text); }
 .icon svg { width: 18px; height: 18px; stroke-width: 1.9; }
 .today-btn {
-  margin-left: 6px; height: 28px; padding: 0 11px; border-radius: 999px;
+  margin-left: 6px; height: 28px; padding: 0 11px; border-radius: 999px; white-space: nowrap;
   border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--text2);
 }
 .today-btn:hover { background: var(--bg2); color: var(--text); }
@@ -1072,8 +1072,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .main.nano .title h1 { font-size: 16.5px; margin: 0; }
 .main.nano .top .icon { width: 25px; }
 .main.nano .ltab { padding: 0 7px; }
-.main.nano .today-btn, .main.nano .top .hm-open { padding: 0 6px; margin-left: 1px; }
-.app.m .top #ivBtn { display: none; }        /* 휴대폰: 아래 탭에 있음 */
+.main.nano .today-btn, .main.nano .top .hm-open { padding: 0 5px; margin-left: 1px; }
+.app.m .top :is(#ivBtn, #bdBtn) { display: none; }        /* 휴대폰: 아래 탭에 있음 */
 .iv { z-index: 36; overflow: hidden; }                   /* 히트맵(34)·종목 상세(35) 위 — 본문만 스크롤 */
 .iv .hm-h { flex-wrap: nowrap; }
 .iv-tabs { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -1205,6 +1205,46 @@ a.iv-co { display: inline-flex; align-items: center; }
 .iv-st { font-size: 13.5px; color: var(--muted); } .iv-st.ok { color: var(--ok); font-weight: 600; } .iv-st.bad { color: var(--bad); font-weight: 600; }
 .iv ol { margin: 8px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.75; color: var(--text2); }
 .iv ol code { font: inherit; font-weight: 700; color: var(--text); background: var(--bg2); padding: 2px 7px; border-radius: 6px; }
+/* 게시판: 넓으면 목록 | 글, 좁으면 하나씩 (.rd = 글·쓰기 화면을 봄) */
+.bd { container-type: inline-size; }
+.bd .iv-bar .sc-add { height: 32px; padding: 0 14px 0 10px; border-radius: 16px; font-size: 13.5px; }
+.bd-w { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); margin: 8px -8px 0; }
+.bd-w > div { min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 14px; }
+.bd.rd :is(#bdTabs, #bdBar, #bdL), .bd:not(.rd) #bdR { display: none; }
+#bdR > * { max-width: 860px; } #bdR .iv-chips { margin-top: 12px; }
+.bd-i { display: block; width: 100%; padding: 10px 10px 9px; border-bottom: 1px solid var(--line); text-align: left; }
+.bd-i:hover, .bd-i.sel { background: var(--bg2); }
+.bd-i b { display: block; font-size: 15.5px; font-weight: 600; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
+.bd .tag { display: inline-block; font-style: normal; vertical-align: 1px; } .bd-i b .tag { margin-right: 6px; } .bd small .tag { height: 17px; padding: 0 5px; font-size: 11px; line-height: 17px; }
+.bd-i em { font-style: normal; font-size: 13px; font-weight: 700; color: var(--accent); }
+.bd small { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bd-i small { display: block; margin-top: 2px; }
+.bd-i.off b { color: var(--muted); }
+.bd-b { margin: 10px 0 0; }
+#bdR h3 { margin: 2px 0 5px; font-size: 20px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+#bdR h4 { margin: 24px 0 4px; font-size: 15px; font-weight: 700; }
+.bd-x { white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.bd-p { margin: 16px 0 20px; font-size: 16px; line-height: 1.75; }
+.bd-c { padding: 10px 0 11px; border-top: 1px solid var(--line); }
+.bd-c .bd-x { margin-top: 3px; font-size: 15px; line-height: 1.6; }
+.bd-c .lk { margin-left: 8px; font-size: 12.5px; color: var(--muted); }
+.bd-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.bd-a button { height: 32px; padding: 0 13px; border: 1px solid var(--line); border-radius: 16px; font-size: 13.5px; font-weight: 600; color: var(--text2); white-space: nowrap; }
+.bd-a button:hover { background: var(--bg2); }
+.bd-a button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bd-a button.pri { border-color: var(--accent); background: var(--accent); color: var(--on-chip); font-weight: 700; }
+.bd-f input[type="text"], .bd-f textarea { display: block; width: 100%; margin-top: 10px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; line-height: 1.6; outline: none; resize: none; user-select: text; -webkit-user-select: text; }
+.bd-f :is(input, textarea):focus { border-color: var(--accent); }
+.bd-f textarea { min-height: 78px; max-height: 60vh; } .bd-f #bdX { min-height: 240px; }
+.bd-f label { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 14.5px; line-height: 1.5; }
+.bd-f label input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+@container (min-width: 860px) {
+  .bd-w { grid-template-columns: minmax(340px, min(38%, 620px)) minmax(0, 1fr); }
+  .bd.bd :is(#bdL, #bdR) { display: block; } .bd.bd #bdTabs { display: inline-flex; } .bd.bd #bdBar { display: flex; }
+  .bd-w > #bdR { border-left: 1px solid var(--line); margin-left: 16px; padding-left: 26px; }
+  .bd-b { display: none; }
+}
+@media (pointer: coarse) { .bd-a button, .bd .iv-bar .sc-add { height: 38px; border-radius: 19px; padding: 0 15px; } .bd-c .lk { padding: 6px 4px; } }
 .iv-toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 45; max-width: min(92%, 560px); padding: 10px 16px; border-radius: 12px; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 600; box-shadow: var(--shadow); }
 @media (max-width: 639px) {
   .iv .hm-h { flex-wrap: wrap; }
@@ -1238,6 +1278,7 @@ a.iv-co { display: inline-flex; align-items: center; }
       <button class="today-btn" id="todayBtn" title="이번 달로 (Home)">오늘</button>
       <button class="today-btn hm-open" id="hmBtn" title="히트맵 — 한국·미국·일본 대표 종목을 시가총액(크기)·오늘 등락률(색)로 한눈에"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="10" height="10" rx="1.5"/><rect x="15.5" y="3.5" width="5" height="10" rx="1.5"/><rect x="3.5" y="15.5" width="6" height="5" rx="1.5"/><rect x="11.5" y="15.5" width="9" height="5" rx="1.5"/></svg><span>히트맵</span></button>
       <button class="today-btn hm-open" id="ivBtn" title="투자 정보 — 순위·검색 · 실적 발표 · 경제 지표 · 지분 변동 · 관심 기업 · 공모주 · 배당 · 주주우대"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-6M9 20V9.5M14 20v-4.5"/><circle cx="16" cy="8" r="4.2"/><path d="M19.1 11.1L22 14"/></svg><span>투자 정보</span></button>
+      <button class="today-btn hm-open" id="bdBtn" title="게시판" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 4.5h13a2 2 0 012 2v8.5a2 2 0 01-2 2h-6L8 20.5V17H5.5a2 2 0 01-2-2V6.5a2 2 0 012-2z"/><path d="M7.5 9h9M7.5 12.5h5.5"/></svg><span>게시판</span></button>
     </div>
     <div class="win">
       <button class="icon" id="pinBtn" data-host-only title="항상 위에 표시" aria-label="항상 위에 표시"><svg viewBox="0 0 24 24"><path d="M12 16v6"/><path d="M8.5 3.5h7l-1 5.5 3 3.5v1.5h-11V12.5l3-3.5z"/></svg></button>
@@ -1324,6 +1365,7 @@ a.iv-co { display: inline-flex; align-items: center; }
     <button data-v="q"><svg viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="M5 15.5l4.5-5 3.5 3 6-7"/><path d="M15 6.5h4v4"/></svg><span>시세</span></button>
     <button data-v="n"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5.5"/></svg><span>뉴스</span><i class="mn-badge" id="nBadgeM" hidden></i></button>
     <button data-v="iv"><svg viewBox="0 0 24 24"><path d="M4 20v-6M9 20V9.5M14 20v-4.5"/><circle cx="16" cy="8" r="4.2"/><path d="M19.1 11.1L22 14"/></svg><span>투자 정보</span></button>
+    <button data-v="bd" hidden><svg viewBox="0 0 24 24"><path d="M5.5 4.5h13a2 2 0 012 2v8.5a2 2 0 01-2 2h-6L8 20.5V17H5.5a2 2 0 01-2-2V6.5a2 2 0 012-2z"/><path d="M7.5 9h9M7.5 12.5h5.5"/></svg><span>게시판</span></button>
   </nav>
 
   <div class="tip" id="tip" hidden></div>
@@ -1396,6 +1438,19 @@ a.iv-co { display: inline-flex; align-items: center; }
     <div class="iv-bar" id="ivBar"></div>
     <div class="iv-body" id="ivBody"></div>
     <div class="hm-foot"><span class="hm-src" id="ivSrc"></span></div>
+  </div>
+
+  <div class="qd hm iv bd" id="bd" hidden role="dialog" aria-modal="true" aria-labelledby="bdTitle">
+    <div class="qd-head">
+      <div class="hm-h">
+        <h2 id="bdTitle">게시판</h2>
+        <div class="qd-per iv-tabs" id="bdTabs" role="tablist" aria-label="말머리"></div>
+      </div>
+      <button class="icon qd-x" id="bdClose" title="닫기 (Esc)" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+    </div>
+    <div class="iv-bar" id="bdBar"></div>
+    <div class="bd-w" id="bdW"><div id="bdL"></div><div id="bdR"></div></div>
+    <div class="hm-foot"><span class="hm-src" id="bdSrc"></span></div>
   </div>
 
   <div class="iv-toast" id="ivToast" hidden role="status"></div>
@@ -1491,7 +1546,7 @@ a.iv-co { display: inline-flex; align-items: center; }
 
 <script src="data.js"></script>
 <script>/* 새 화면이 브라우저에 남은 옛 data.js(최대 10분)와 만나면 새것을 바로 받음 — 판 번호는 data.js 의 ver 와 같게 */
-if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) document.write('<script src="data.js?v=2026-12-31d"><\/script>');</script>
+if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31e')) document.write('<script src="data.js?v=2026-12-31e"><\/script>');</script>
 <script>
 (function () {
   'use strict';
@@ -3001,22 +3056,20 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
     var box = $('synBox'), w = sy.wait, bt = function (a, t) { return '<button type="button" data-syn="' + a + '">' + t + '</button>'; }, h; if (!open && $('sheet').hidden) return;
     box.hidden = !srcCfg.sync; $('synWh').textContent = '메모·일정은 ' + (syn.tok ? synWhere() + '되어 다른 기기와 저절로 맞춰집니다.' : '이 기기에만 저장 — 다른 기기는 복사 → 붙여넣기로 옮깁니다.');
     if (box.hidden) return;
-    if (open && !(sy.prov && sy.prov.length))
-      get(srcCfg.sync + '/info').then(function (j) { sy.prov = (j.login || []).filter(function (p) { return SYN_P[p]; }); synUi(); },
-      function () { sy.prov = null; sy.err = sy.err || '서버에 닿지 못했습니다'; synUi(); });
+    if (open && !(sy.prov && sy.prov.length)) synInfo();
     synPrep();
     if (w)
       h = '<p>브라우저에서 <b>' + SYN_P[w.p] + '</b>로 ' + (w.del ? '확인' : '로그인') + '해 주세요. 그 화면의 번호가 이것과 같아야 합니다.</p><div class="syn-n">' + w.n +
       '</div><div class="seg">' + bt('again', '다시 열기') + bt('stop', '취소') + '</div>';
     else if (syn.tok)
       h = '<p><b>' + SYN_P[syn.p] + '</b>로 로그인됨 · ' + (sy.busy ? '맞추는 중…' : syn.at ? noteWhen(syn.at) + ' 맞춤' : '') + '</p><div class="seg">' +
-      bt('now', '지금 맞추기') + bt('out', '로그아웃') + bt('del', '계정에서 모두 지우기') + '</div>';
+      bt('now', '지금 맞추기') + bt('out', '로그아웃') + bt('del', '계정에서 모두 지우기') + '</div><p class="hint">내 번호 ' + esc(syn.u) + '</p>';
     else
       h = (sy.prov && !sy.prov.length ? '<p>서버가 아직 준비 중입니다.</p>' :
         '<div class="seg">' + (sy.prov || []).map(function (p) { return bt(p, SYN_P[p] + '로 로그인'); }).join('') + '</div>') +
       '<p class="hint">로그인하면 일정·메모·관심 기업이 계정에 저장되어 다른 기기에서도 보입니다. 이 기기에 있던 것도 합쳐집니다. 이메일·이름은 받지 않습니다 · ' + ivA(UP_URL + 'privacy.html', '개인정보 안내') + '</p>';
     if (sy.err) h += '<p class="hint" style="color:var(--warn)">' + esc(sy.err) + '</p>';
-    if ($('synIn')._h !== h) { $('synIn')._h = h; $('synIn').innerHTML = h; }
+    setHtml('synIn', h);
   }
   $('synIn').addEventListener('click', function (e) {
     var a = e.target.closest('a[href]'), b = e.target.closest('button[data-syn]'), t = b && b.getAttribute('data-syn'); if (a && host) { e.preventDefault(); ivLink(a.href); } if (!t) return;
@@ -3024,7 +3077,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
     else if (t === 'again') synOpen(sy.wait.u);
     else if (t === 'stop') { sy.wait = null; synUi(); }
     else if (t === 'now') { sy.err = ''; synRun(); }
-    else if (t === 'del') { if (b._sure) synLogin(syn.p, true); else { b._sure = 1; b.textContent = '정말 지우기 (한 번 더)'; } }
+    else if (t === 'del') { if (sure(b, '정말 지우기 (한 번 더)')) synLogin(syn.p, true); }
     else if (t === 'out') { synPost('logout', { tok: syn.tok }).catch(function () {}); syn = { u: syn.u, m: syn.m }; sy.err = '로그아웃했습니다. 이 기기의 일정·메모는 그대로입니다.'; synSave(); synUi(); render(); }
   });
   ['noteFoot', 'schFoot'].forEach(function (id) { $(id).addEventListener('click', function () { if (!this.classList.contains('go')) return; openSheet(); $('synBox').scrollIntoView({ block: 'start' }); }); });
@@ -3037,6 +3090,222 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
     else if (k === 'ivFav') iv.fav = v || []; else if (k === 'syn') { syn = v || {}; syn.m = syn.m || {}; } else return;
     clearTimeout(sy.rT); sy.rT = setTimeout(function () { render(); synUi(); }, 200);
   });
+  /* ── 게시판 (2026-12-31): 서버(server/board.js)에 운영자 번호를 넣어 열어야 단추가 보임. 읽기는 누구나, 쓰기는 로그인 + 별명 ──
+     글 = { id, c 말머리, title, t, up 추천, cm 댓글 수, st 1 = 가려짐, nick, u 쓴 사람 표시, body, et 고친 때, mine 1 = 내가 추천함 }
+     bd.v 오른쪽(좁으면 전체) 화면: '' 목록만 · read 글 · write 쓰기 · nick 별명 · login 로그인하라는 안내
+     hc.bdMute = { 쓴 사람 표시: 별명 } 내가 차단한 사람 · hc.bdDraft = 쓰다 만 새 글 · hc.synInfo = 서버가 마지막으로 알려 준 것 ── */
+  var BD_C = { n: '공지', k: '국내', w: '해외', f: '선물·옵션', t: '자유' }, BD_WHY = ['광고·도배', '욕설·비방', '리딩방·사기', '개인정보·권리 침해', '그 밖'];
+  var BD_ERR = {
+    login: '로그인해야 할 수 있습니다', nick: '별명을 먼저 정해 주세요', name: '별명은 2~12자, 한글·영문·숫자만 됩니다', taken: '이미 있거나 쓸 수 없는 별명입니다',
+    soon: '별명은 하루에 한 번만 바꿀 수 있습니다', rule: '아래 네모에 표시해 주세요', len: '제목(2자 이상)과 내용을 적어 주세요', room: '단체방 초대 주소는 올릴 수 없습니다',
+    link: '별명을 정하고 하루가 지나야 링크를 넣을 수 있습니다', word: '쓸 수 없는 말이 들어 있습니다', dup: '방금 올린 것과 똑같습니다', fast: '조금 천천히 해 주세요', many: '오늘은 더 할 수 없습니다',
+    own: '내가 쓴 것에는 할 수 없습니다', gone: '지워졌거나 없는 글입니다', hid: '운영자가 가린 글입니다', ban: '지금은 글을 쓸 수 없습니다', off: '게시판이 닫혀 있습니다'
+  };
+  var bd = { on: false, can: false, link: +((/^#b(\d+)$/.exec(location.hash) || [])[1] || 0), c: '', hot: false, k: '', v: '', L: [], pin: [], R: [], more: false,
+    busy: false, err: '', me: null, ops: [], p: null, C: [], cm: false, say: '', rp: '', f: null, then: '' };
+  var bdMute = store.get('bdMute', {});
+  function synInfo() {                                 // 서버에 물어봄: 로그인할 수 있는 곳 · 게시판이 열렸나 (켤 때와 6시간마다. 답을 기억해 두고 먼저 씀)
+    var u = srcCfg.sync, o = store.get('synInfo', null), use = function (x) { sy.prov = x.login; bd.can = !!x.board; bdShow(); };
+    use(o && o.u === u ? o : { login: null }); if (!u) return;
+    get(u + '/info').then(function (j) {
+      o = { u: u, login: (j.login || []).filter(function (p) { return SYN_P[p]; }), board: j.board ? 1 : 0 }; store.set('synInfo', o); use(o); synUi();
+    }, function () { if (!sy.prov) { sy.err = sy.err || '서버에 닿지 못했습니다'; synUi(); } });
+  }
+  function bdShow() {
+    $('bdBtn').hidden = !bd.can; if (!bd.can && bd.on) bdClose(); updateWide();
+    if (bd.can && bd.link) { var id = bd.link; bd.link = 0; try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} bdOpen(id); }      // …/#b12 로 들어옴
+  }
+  function bdAsk(act, o) {
+    return synPost('board', Object.assign({ do: act, tok: syn.tok || '' }, o)).then(function (j) {
+      if (j.me !== undefined) bd.me = j.me; if (j.ops) bd.ops = j.ops; if (j.err) throw Object.assign(new Error(j.err), { code: j.err }); return j;
+    });
+  }
+  function bdFull(t) { var p = partsIn(TZ.KR, t); return md2(p.key) + ' ' + hhmm(p); }
+  function bdSay(e) { return e.code === 'ban' && bd.me && bd.me.ban ? bdFull(bd.me.ban) + '까지 글을 쓸 수 없습니다' : BD_ERR[e.code] || (e.status === 429 ? BD_ERR.fast : '서버에 닿지 못했습니다 — 잠시 뒤 다시 해 주세요'); }
+  function bdFail(e) { ivToast(bdSay(e)); }
+  function bdWhen(t) {
+    var d = synNow() - t, p = partsIn(TZ.KR, t), g = dayGap(p.key, todayKey());
+    return d < 6e4 ? '방금' : d < 36e5 ? Math.floor(d / 6e4) + '분 전' : g === 0 ? hhmm(p) : (g > 300 ? p.key.slice(0, 4) + '. ' : '') + md2(p.key);
+  }
+  function bdName(x) { return esc(x.nick || '') + (bd.ops.indexOf(x.u) >= 0 ? ' <i class="tag open">운영자</i>' : ''); }
+  function bdBt(act, txt, cls, more) { return '<button type="button" data-bd="' + act + '"' + (cls ? ' class="' + cls + '"' : '') + (more || '') + '>' + txt + '</button>'; }
+  function bdOpen(id) {
+    if (compact || bd.on || !bd.can) return;
+    bd.back = document.activeElement; bd.on = true; hideTip(); $('bd').hidden = false; focusOn($('bdClose')); navPush(bd);
+    $('bdSrc').innerHTML = '글은 쓴 사람의 의견이며 투자를 권하는 것이 아닙니다 · ' + ivA(UP_URL + 'rules.html', '게시판 규칙') + ' · ' + ivA(UP_URL + 'privacy.html', '개인정보 안내');
+    if (id) bdRead(id); else bdPaint(); bdList();
+  }
+  function bdClose(viaPop) { if (!bd.on) return; bd.on = false; $('bd').hidden = true; $('ivToast').hidden = true; navPop(bd, viaPop); backTo(bd.back); }
+  function bdBack() {                                  // 한 단계 뒤로: 쓰기·별명 → 보던 글 → 목록. 더 갈 데가 없으면 false
+    if (!bd.v) return false;
+    bd.v = bd.v !== 'read' && bd.p && bd.p.title ? 'read' : ''; if (!bd.v) bd.p = null; bd.rp = ''; bdPaint(); return true;
+  }
+  function bdEsc() { if (!bdBack()) bdClose(); }
+  function bdMay(then) {                               // 쓸 수 있나 — 아니면 로그인·별명부터
+    if (syn.tok && bd.me && bd.me.nick) return true; if (syn.tok && !bd.me && bd.busy) { ivToast('불러오는 중입니다'); return false; }
+    bd.then = then; bd.v = syn.tok && bd.me ? 'nick' : 'login'; bdPaint(); return false;
+  }
+
+  /* 목록 */
+  function bdList(more) {
+    var k = bd.c + (bd.hot ? '*' : ''), rep = bd.c === 'rep', last = bd.L[bd.L.length - 1]; if (!more) { if (bd.k !== k) { bd.L = []; bd.pin = []; } bd.k = k; bd.more = false; }
+    bd.busy = true; bd.err = ''; bdPaintL();
+    bdAsk(rep ? 'reps' : 'list', { c: BD_C[bd.c] ? bd.c : '', mine: bd.c === 'me' ? 1 : 0, hot: bd.hot ? 1 : 0, at: more && last ? last.id : 0 }).then(function (j) {
+      if (bd.k !== k) return; if (rep) bd.R = j.R; else { bd.L = more ? bd.L.concat(j.L) : j.L; if (!more) bd.pin = j.pin; bd.more = j.more; }
+    }).catch(function (e) { if (bd.k === k) bd.err = bdSay(e); }).then(function () { if (bd.k === k) { bd.busy = false; bdPaintL(); } });
+  }
+  function bdRow(p) {
+    var off = p.st === 1;
+    return '<button type="button" class="bd-i' + (bd.v === 'read' && bd.p && bd.p.id === p.id ? ' sel' : '') + (off ? ' off' : '') + '" data-id="' + p.id + '"><b>' +
+      (p.c === 'n' ? '<i class="tag xp">공지</i>' : '') + esc(p.title) +
+      (p.cm ? ' <em>' + p.cm + '</em>' : '') + '</b><small>' + (p.c === 'n' ? '' : BD_C[p.c] + ' · ') + bdName(p) + ' · ' + bdWhen(p.t) + (p.up ? ' · 추천 ' + p.up : '') + (off ? ' · 가려짐' : '') + '</small></button>';
+  }
+  function bdRepRow(r) {                               // 운영자: 신고된 글·댓글
+    var n = {}; String(r.w).split(',').forEach(function (w) { n[w] = (n[w] || 0) + 1; });
+    return '<button type="button" class="bd-i' + (r.st === 1 ? ' off' : '') + '" data-id="' + r.pid + '"><b>' + (r.k === 'c' ? '<i class="tag">댓글</i>' : '') +
+      esc(r.txt.slice(0, 120)) + ' <em>신고 ' + r.n + '</em></b><small>' +
+      bdName(r) + ' · ' + bdWhen(r.t) + ' · ' + Object.keys(n).map(function (w) { return BD_WHY[w] + ' ' + n[w]; }).join(', ') +
+        (r.st === 1 ? ' · 가려짐' : r.st === 2 ? ' · 괜찮다고 함' : '') + (r.ban > Date.now() ? ' · 막힘' : '') + '</small></button>';
+  }
+  function bdPaintL() {
+    var me = bd.me, T = [['', '전체'], ['k', BD_C.k], ['w', BD_C.w], ['f', BD_C.f], ['t', BD_C.t]].concat(syn.tok ? [['me', '내 글']] : [], me && me.adm ? [['rep', '신고']] : []), all = bd.c !== 'me' && bd.c !== 'rep';
+    setHtml('bdTabs', T.map(function (x) { var on = bd.c === x[0]; return '<button role="tab" data-c="' + x[0] + '" aria-selected="' + on + '"' + (on ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join(''));
+    setHtml('bdBar', (all ? '<div class="qd-per">' + bdBt('new', '최신', bd.hot ? '' : 'on') + bdBt('hot', '인기', bd.hot ? 'on' : '', ' title="7일 동안 추천·댓글이 많은 글"') + '</div>' : '') +
+      '<button type="button" class="sc-add" data-bd="write"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>글쓰기</button>');
+    var see = function (p) { return !bdMute[p.u]; }, L = bd.L.filter(see), mu = Object.keys(bdMute), h = '';
+    if (bd.c === 'me' && me && me.nick)
+      h = '<div class="iv-note"><b>' + esc(me.nick) + '</b> ' + bdBt('nick', '별명 바꾸기', 'lk') +
+      (mu.length ? '<br>차단한 사람: ' + mu.map(function (u) { return esc(bdMute[u]); }).join(', ') + ' ' + bdBt('unmute', '모두 풀기', 'lk') : '') + '</div>';
+    h += bd.c === 'rep' ? bd.R.map(bdRepRow).join('') : bd.pin.map(bdRow).join('') + L.map(bdRow).join('');
+    if (bd.err) h += '<p class="n-empty">' + bd.err + ' ' + bdBt('again', '다시', 'lk') + '</p>';
+    else if (bd.busy && !L.length) h += '<p class="n-empty">불러오는 중…</p>';
+    else if (!(bd.c === 'rep' ? bd.R : L.concat(bd.pin)).length) h += '<p class="n-empty">' + (bd.c === 'rep' ? '신고된 글이 없습니다.' : bd.hot ? '7일 동안 올라온 글이 없습니다.' : '아직 글이 없습니다.' + (all ? ' 첫 글을 써 보세요.' : '')) + '</p>';
+    if (bd.more && bd.c !== 'rep') h += '<div class="bd-a">' + bdBt('more', bd.busy ? '불러오는 중…' : '더 보기') + '</div>';
+    setHtml('bdL', h);
+  }
+
+  /* 글 하나 */
+  function bdRead(id, keep) {
+    if (!keep) { bd.p = { id: id }; bd.C = []; bd.say = ''; } bd.v = 'read'; bd.rp = ''; if (!keep) { bdPaint(); $('bdR').scrollTop = 0; }
+    return bdAsk('read', { id: id }).then(function (j) {
+      if (!bd.p || bd.p.id !== id) return; bd.p = j.p; bd.C = j.C; bd.cm = j.more;
+      bd.L.concat(bd.pin).forEach(function (x) { if (x.id === id) { x.up = j.p.up; x.cm = j.p.cm; x.title = j.p.title; x.st = j.p.st; } }); if (bd.v === 'read') bdPaint();
+    }).catch(function (e) { if (bd.p && bd.p.id === id) { if (keep) bdFail(e); else { bd.p.err = bdSay(e); bdPaint(); } } });
+  }
+  function bdAt(x, k) { return ' data-k="' + k + '" data-i="' + x.id + '" data-u="' + esc(x.u) + '" data-n="' + esc(x.nick) + '"'; }
+  function bdTools(x, k) {                             // 글·댓글의 단추 (k = 'p' 글 · 'c' 댓글)
+    var a = bdAt(x, k), c = k === 'c' ? 'lk' : '', me = bd.me || {}, mine = me.u === x.u, adm = me.adm, h;
+    if (mine) h = (k === 'p' ? bdBt('edit', '고치기') : '') + bdBt('del', '지우기', c, a); else h = bdBt('rep', '신고', c, a) + bdBt('mute', '차단', c, a);
+    if (adm) h += (x.st === 1 ? bdBt('show', '다시 보이기', c, a) : bdBt('hide', '가리기', c, a)) + (mine ? '' : bdBt('del', '지우기', c, a) + bdBt('ban', '7일 막기', c, a));
+    return h;
+  }
+  function bdWhy(x, k) {                               // '신고'를 누르면: 까닭 고르기
+    return bd.rp !== k + x.id ? '' :
+      '<div class="bd-a"><small>신고하는 까닭</small>' + BD_WHY.map(function (w, i) { return bdBt('why', w, '', bdAt(x, k) + ' data-w="' + i + '"'); }).join('') +
+      bdBt('rep', '취소', '', bdAt(x, k)) + '</div>';
+  }
+  function bdReadHtml() {
+    var p = bd.p, me = bd.me || {}, back = '<div class="bd-b">' + bdBt('back', '‹ 목록', 'lk') + '</div>';
+    if (p.err) return back + '<p class="n-empty">' + p.err + '</p>'; if (!p.title) return back + '<p class="n-empty">불러오는 중…</p>';
+    var ln = function (s) { return '<div class="iv-note warn">' + s + '</div>'; }, say = !syn.tok ? bdBt('login', '로그인하고 댓글 쓰기') : !me.nick ? bdBt('nick', '별명 정하고 댓글 쓰기') : '';
+    return back + '<h3>' + esc(p.title) + '</h3><small>' + BD_C[p.c] + ' · ' + bdName(p) + ' · ' + bdFull(p.t) + (p.et ? ' · 고침 ' + bdWhen(p.et) : '') + '</small>' +
+      (p.st === 1 ? ln('<b>가려진 글입니다</b> — 쓴 사람과 운영자에게만 보입니다. ' + esc(p.why || '')) : '') +
+      '<div class="bd-x bd-p" data-nodrag>' + noteText(p.body) + '</div><div class="bd-a">' +
+        bdBt('up', '추천 ' + (p.up || ''), p.mine ? 'on' : '', ' aria-pressed="' + !!p.mine + '"') + bdBt('link', '주소 복사') + bdTools(p, 'p') + '</div>' +
+        bdWhy(p, 'p') +
+      '<h4>댓글 ' + (p.cm || '') + '</h4>' + bd.C.map(function (c) {
+        var no = c.st === 1 && !c.body ? '가려진 댓글입니다' : bdMute[c.u] ? '차단한 사람의 댓글입니다' : '';
+        return '<div class="bd-c"><small><b>' + bdName(c) + '</b> · ' + bdWhen(c.t) + (c.st === 1 ? ' · 가려짐' : '') + '</small>' +
+          (no ? '<div class="bd-x"><small>' + no + '</small></div>' : bdTools(c, 'c') + bdWhy(c, 'c') + '<div class="bd-x" data-nodrag>' + noteText(c.body) + '</div>') + '</div>';
+      }).join('') + (bd.cm ? '<div class="bd-a">' + bdBt('cmore', '댓글 더 보기') + '</div>' : '') +
+      '<div class="bd-f">' +
+        (say ? '<div class="bd-a">' + say + '</div>' :
+          '<textarea id="bdS" maxlength="1000" placeholder="댓글" aria-label="댓글"></textarea><div class="bd-a">' + bdBt('say', '댓글 올리기', 'pri') + '</div>') +
+        '</div>';
+  }
+  function bdWrite(p) {
+    if (!bdMay('write')) return;
+    bd.f = p ? { id: p.id, c: p.c, title: p.title, body: p.body } : store.get('bdDraft', null) || { c: /^[kwft]$/.test(bd.c) ? bd.c : 't', title: '', body: '' };
+    bd.v = 'write'; bdPaint(); focusOn($(bd.f.title ? 'bdX' : 'bdT'));
+  }
+  function bdWriteHtml() {
+    var f = bd.f, C = bd.me && bd.me.adm ? ['k', 'w', 'f', 't', 'n'] : ['k', 'w', 'f', 't'];
+    return '<h3>' + (f.id ? '글 고치기' : '새 글') + '</h3><div class="iv-chips">' +
+      C.map(function (c) { return bdBt('cat', BD_C[c], f.c === c ? 'on' : '', ' data-v="' + c + '"'); }).join('') +
+      '</div><div class="bd-f"><input type="text" id="bdT" maxlength="80" placeholder="제목" aria-label="제목" autocomplete="off">' +
+      '<textarea id="bdX" maxlength="5000" placeholder="내용" aria-label="내용"></textarea></div><p class="iv-x">단체방 초대, 거짓 소문, 욕설, 남의 개인정보, 기사 전체 복사는 안 됩니다. 쓰던 글은 이 기기에 남습니다.</p><div class="bd-a">' +
+        bdBt('send', f.id ? '고치기' : '올리기', 'pri') + bdBt('back', '취소') + '</div>';
+  }
+  function bdNickHtml() {
+    var n = bd.me && bd.me.nick;
+    return '<h3>별명 정하기</h3><p class="iv-x">글과 댓글에 보이는 이름입니다. 2~12자(한글·영문·숫자), 하루에 한 번 바꿀 수 있습니다.</p><div class="bd-f"><input type="text" id="bdN" maxlength="12" value="' +
+      esc(n || '') + '" placeholder="별명" aria-label="별명" autocomplete="off">' +
+      (n ? '' : '<label><input type="checkbox" id="bdOk"><span>만 14세 이상이고 ' + ivA(UP_URL + 'rules.html', '게시판 규칙') + '을 지키겠습니다</span></label>') +
+        '</div><div class="bd-a">' + bdBt('nickgo', '정하기', 'pri') + bdBt('back', '취소') + '</div>';
+  }
+  function bdPaint() {
+    var R = $('bdR'), y = R.scrollTop, a = document.activeElement, id = a && R.contains(a) && a.id; $('bd').classList.toggle('rd', !!bd.v); bdPaintL();
+    R.innerHTML = bd.v === 'read' ? bdReadHtml() : bd.v === 'write' ? bdWriteHtml() : bd.v === 'nick' ? bdNickHtml()
+      : bd.v === 'login' ?
+        '<h3>로그인이 필요합니다</h3><p class="iv-x">읽기는 누구나, 글·댓글·추천은 로그인한 사람만 할 수 있습니다.</p><div class="bd-a">' + bdBt('login', '로그인하러 가기', 'pri') + bdBt('back', '취소') + '</div>' :
+        '<p class="n-empty">왼쪽에서 글을 고르세요.</p>';
+    if (bd.v === 'write') { $('bdT').value = bd.f.title; $('bdX').value = bd.f.body; } if ($('bdS')) $('bdS').value = bd.say;
+    R.querySelectorAll('textarea').forEach(bdFit); R.scrollTop = y; if (id && $(id)) focusOn($(id));
+  }
+  function bdFit(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+  function bdDo(act, o, ok) { return bdAsk(act, o).then(function () { if (ok) ivToast(ok); }).then(function () { return true; }, function (e) { bdFail(e); return false; }); }
+  function sure(b, t) { if (b._sure) return true; b._sure = 1; b.textContent = t; return false; }                 // 되돌릴 수 없는 단추: 두 번 눌러야
+
+  $('bdBtn').onclick = function () { bdOpen(); };
+  $('bdClose').onclick = function () { bdClose(); };
+  $('bd').addEventListener('click', function (e) {
+    var a = e.target.closest('a[href]'), b = e.target.closest('button'), p = bd.p, g = function (k) { return b.getAttribute('data-' + k); };
+    if (a) { if (host) { e.preventDefault(); ivLink(a.href); } return; } if (!b) return;
+    if (b.hasAttribute('data-c')) { bd.c = g('c'); if (bd.v === 'read') bdBack(); $('bdL').scrollTop = 0; bdList(); return; }
+    if (g('id')) { bdRead(+g('id')); return; }
+    var t = g('bd'), it = { k: g('k'), id: +g('i') }, again = function (ok) { if (ok) { bd.rp = ''; bdList(); if (bd.p) bdRead(bd.p.id, true); } };
+    if (t === 'new' || t === 'hot') { bd.hot = t === 'hot'; $('bdL').scrollTop = 0; bdList(); }
+    else if (t === 'again') bdList(); else if (t === 'more') bdList(true); else if (t === 'back') bdBack();
+    else if (t === 'write') bdWrite(); else if (t === 'edit') bdWrite(p);
+    else if (t === 'login') { bdClose(); openSheet(); $('synBox').scrollIntoView({ block: 'start' }); }
+    else if (t === 'nick') { bd.then = bd.v; bd.v = 'nick'; bdPaint(); focusOn($('bdN')); }
+    else if (t === 'nickgo') bdAsk('nick', { nick: $('bdN').value, ok: $('bdOk') && $('bdOk').checked ? 1 : 0 }).then(function () { if (bd.then === 'write') bdWrite(); else bdBack(); bdList(); }, bdFail);
+    else if (t === 'cat') { bd.f.c = g('v'); b.parentNode.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); bdKeep(); }
+    else if (t === 'send') {
+      b.disabled = true;
+      bdAsk('write', bd.f).then(function (j) { if (!bd.f.id) store.set('bdDraft', null); bd.f = null; bdRead(j.id); bdList(); },
+        function (x) { b.disabled = false; bdFail(x); });
+    }
+    else if (t === 'say') {
+      b.disabled = true;
+      bdDo('say', { id: p.id, body: bd.say }).then(function (ok) {
+        b.disabled = false; if (!ok) return; bd.say = ''; bdRead(p.id, true).then(function () { $('bdR').scrollTop = 1e6; });
+      });
+    }
+    else if (t === 'cmore') bdAsk('read', { id: p.id, at: bd.C[bd.C.length - 1].id }).then(function (j) { bd.C = bd.C.concat(j.C); bd.cm = j.more; bdPaint(); }, bdFail);
+    else if (t === 'up') {
+      if (!syn.tok) { bdMay('read'); return; }
+      bdAsk('up', { id: p.id }).then(function (j) { p.up = j.up; p.mine = j.mine; bd.L.forEach(function (x) { if (x.id === p.id) x.up = j.up; }); bdPaint(); }, bdFail);
+    }
+    else if (t === 'link') { var u = UP_URL + '#b' + p.id; navigator.clipboard.writeText(u).then(function () { ivToast('글 주소를 복사했습니다'); }, function () { ivToast(u); }); }
+    else if (t === 'rep') { if (!syn.tok) { bdMay('read'); return; } bd.rp = bd.rp ? '' : it.k + it.id; bdPaint(); }
+    else if (t === 'why') { it.why = +g('w'); bdDo('rep', it, '신고했습니다. 운영자가 확인합니다').then(again); }
+    else if (t === 'mute') { if (!sure(b, '정말 차단 (한 번 더)')) return; bdMute[g('u')] = g('n'); store.set('bdMute', bdMute); ivToast('이 사람의 글을 안 보이게 했습니다'); if (it.k === 'p') bdBack(); else bdPaint(); }
+    else if (t === 'unmute') { bdMute = {}; store.set('bdMute', bdMute); bdPaint(); }
+    else if (t === 'del') { if (sure(b, '정말 지우기 (한 번 더)')) bdDo('del', it, '지웠습니다').then(function (ok) { if (ok && it.k === 'p') { bd.p = null; bdBack(); bdList(); } else again(ok); }); }
+    else if (t === 'hide' || t === 'show') { it.act = t; bdDo('mod', it, t === 'hide' ? '가렸습니다' : '다시 보입니다').then(again); }
+    else if (t === 'ban') { if (sure(b, '정말 7일 막기 (한 번 더)')) { it.act = 'ban'; it.days = 7; bdDo('mod', it, '7일 동안 못 씁니다').then(again); } }
+  });
+  function bdKeep() { if (!bd.f.id) store.set('bdDraft', bd.f.title || bd.f.body ? bd.f : null); }
+  $('bd').addEventListener('input', function (e) {
+    var t = e.target; if (t.id === 'bdS') bd.say = t.value; else if (t.id === 'bdT') { bd.f.title = t.value; bdKeep(); } else if (t.id === 'bdX') { bd.f.body = t.value; bdKeep(); }
+    if (t.tagName === 'TEXTAREA') bdFit(t);
+  });
+  $('bd').addEventListener('keydown', function (e) {
+    var id = e.target.id, go = (id === 'bdN' && e.key === 'Enter' && 'nickgo') || (e.key === 'Enter' && e.ctrlKey && (id === 'bdS' ? 'say' : id === 'bdX' ? 'send' : '')); if (!go || e.isComposing) return;
+    e.preventDefault(); $('bd').querySelector('[data-bd="' + go + '"]').click();
+  });
+
   /* ── 이동 ── */
   function go(dy, dm) {
     var y = view.y, m = view.m + dm;
@@ -3157,6 +3426,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
     if (Date.now() - lastEsc < 300) return;          // 화면·프로그램 양쪽에서 같은 Esc 가 오면 한 번만
     lastEsc = Date.now();
     if (!$('mpick').hidden) mpClose();                 // 달 바로가기 먼저 닫기
+    else if (bd.on) bdEsc();                           // 게시판: 쓰기 → 글 → 목록 → 닫기
     else if (iv.on) ivEsc();                           // 투자 정보: 검색어 → 닫기
     else if (dv && dv.b) dvClose();                    // 종목 상세 화면 먼저 닫기
     else if (hm.on) hmEsc();                           // 히트맵: 고정 말풍선 → 업종 강조 → 닫기
@@ -3174,7 +3444,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
     if (e.key === 'Escape') { onEscape(); return; }
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;   // 글자·시각 입력 중엔 달력 단축키 끔
     if (e.target && e.target.id === 'monthTitle' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); mpToggle(); return; }
-    if (iv.on) return;                                                                  // 투자 정보: 달력 단축키 끔
+    if (iv.on || bd.on) return;                                                         // 투자 정보 · 게시판: 달력 단축키 끔
     if (dv && dv.b) { dvKey(e); return; }                                               // 상세 화면: ←/→ 봉 고르기
     if (hm.on) return;                                                                  // 히트맵: 화살표는 지도 칸 옮기기 (지도에서 따로)
     if (!$('sheet').hidden) return;
@@ -3310,6 +3580,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
     on = !!on;
     if (on === compact && !fromHost) return;
     if (on && iv.on) ivClose();
+    if (on && bd.on) bdClose();
     if (on && hm.on) hmClose();
     var size = null;
     if (on && !compact) {                           // 지금 보이는 시계 줄 크기 그대로 작은 창으로
@@ -3549,7 +3820,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
         if (JSON.stringify(c) === JSON.stringify(srcCfg)) return;
         srcCfg = c; store.set('srcCfg', c); rtReset(); render(); synUi(); synRun();
         if (qRunning) qStart();
-      }).catch(function () {});
+      }).catch(function () {}).then(synInfo);
   }
   function srcUsed() {                               // 지금 쓰는 출처 이름 (안내 문구용)
     var o = {}; qAllBases().forEach(function (b) { var r = !qIsCash(b) && qSrc(b); if (r) o[r.src] = 1; });
@@ -3588,6 +3859,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
     el._f2 = setTimeout(function () { el.classList.remove('up-flash', 'dn-flash', 'fl-fade'); }, 650);
   }
   function setText(el, v) { if (el.textContent !== v) el.textContent = v; }   // 같은 글자면 건드리지 않음 (다시 그리기 줄임)
+  function setHtml(id, h) { var el = $(id); if (el._h !== h) { el._h = h; el.innerHTML = h; } }
   function qPaint(b, flash) {
     var d = qData[b], r = qRows[b];
     if (dv && dv.b === b) dvLive();          // 상세 화면이 열려 있으면 차트·표도 같이
@@ -5191,6 +5463,8 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
     dvDraw(); dvReadout(); dvMarkRow();
   });
   window.addEventListener('popstate', function () {
+    if (bd.skipPop) { bd.skipPop = false; return; }
+    if (bd.on) { bd.pushed = false; if (bdBack()) navPush(bd); else bdClose(true); return; }      // 게시판: 글 → 목록 → 닫기
     if (iv.skipPop) { iv.skipPop = false; return; }
     if (iv.on) { iv.pushed = false; ivClose(true); return; }      // 투자 정보가 맨 위
     if (dv.skipPop) { dv.skipPop = false; return; }
@@ -7589,7 +7863,7 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
       $('mnav').hidden = false;                  // 아래 탭: 달력 · 일정 · 시세 · 뉴스 · 투자 정보 (끈 것은 안 보임)
       $('mnav').querySelectorAll('button').forEach(function (b) {
         var v = b.getAttribute('data-v'); b.classList.toggle('on', v === cur);
-        b.hidden = (v === 'q' && !qOn) || (v === 'n' && !news.on);
+        b.hidden = (v === 'q' && !qOn) || (v === 'n' && !news.on) || (v === 'bd' && !bd.can);
       });
     } else {
       app.classList.remove('v-q', 'v-n', 'v-s', 'v-cal');
@@ -7602,8 +7876,8 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
       qCols = cols; q.style.setProperty('--qcols', cols); q.classList.toggle('mc', cols > 1);
       if (qOn) qRerender();
     }
-    var m = $('main'), w = m.clientWidth;
-    if (w > 0) { m.classList.toggle('wide', w >= 820); m.classList.toggle('tight', w < 505); m.classList.toggle('snug', w < 640); m.classList.toggle('nano', w < 446 && !mobile); }
+    var m = $('main'), w = m.clientWidth, tw = w - (bd.can && !mobile ? 40 : 0);      // tw = 위 막대가 쓸 너비 (게시판 단추가 있으면 그만큼 좁음)
+    if (w > 0) { m.classList.toggle('wide', w >= 820); m.classList.toggle('tight', tw < 505); m.classList.toggle('snug', tw < 640); m.classList.toggle('nano', tw < 446 && !mobile); }
     updateLow();
     if (typeof qSyncRun === 'function') qSyncRun();
     var nk = [mobile, mview, news.tab, news.on, compact].join();     // 뉴스 탭이 보이고 안 보이고가 바뀔 때만
@@ -7616,7 +7890,8 @@ if (!window.HOLIDAY_DATA || !(window.HOLIDAY_DATA.ver >= '2026-12-31d')) documen
   }
   $('mnav').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-v]'); if (!b) return;
-    if (b.getAttribute('data-v') === 'iv') { hideTip(); ivOpen(); return; }          // 투자 정보는 겹친 화면
+    if (b.getAttribute('data-v') === 'iv') { hideTip(); ivOpen(); return; }          // 투자 정보 · 게시판은 겹친 화면
+    if (b.getAttribute('data-v') === 'bd') { bdOpen(); return; }
     mview = b.getAttribute('data-v'); store.set('mview', mview); hideTip();
     updateWide();
   });
