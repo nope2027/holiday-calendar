@@ -1,0 +1,11 @@
+{
+  // Cloudflare 가 이 파일을 보고 서버와 저장소(D1)를 만듦 — 만드는 순서는 README.md
+  "name": "hc-sync",
+  "main": "worker.js",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "hc-sync" }],
+  "vars": { "ORIGINS": "https://nope2027.github.io https://holiday-calendar.example" },   // 앱 주소: 웹 · Windows 위젯
+  "keep_vars": true
+}
